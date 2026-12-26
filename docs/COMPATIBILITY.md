@@ -41,11 +41,11 @@ everything works well.
 
 ## Built-in list
 
-`src/shared/compatibility.ts` labels launchers and online games in the game picker and
+`desktop/src/InputSplit.Core/CompatCatalog.cs` labels launchers and online games in the game picker and
 refuses games whose anti-cheat is invisible on disk (Valve Anti-Cheat, Roblox Hyperion).
 Per-game protection presets belong there too, but only for games verified in the table
 above. InputSplit also remembers locally how each game behaved the last time
-(`compat-history.json` in the app data folder; executable names only).
+(`compat-history.json` in `%APPDATA%\inputsplit\`; executable names only).
 
 ## Known incompatible by design
 

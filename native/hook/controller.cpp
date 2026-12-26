@@ -88,7 +88,8 @@ void ApplyConfiguration(uint32_t features, uint32_t xinputSlot, HWND requestedWi
         Log(LogLevel::Warn, "Raw Input background not available");
       }
     }
-    if ((features & proto::kFeatureXInputSlotLock) && xinputSlot > 3) {
+    if ((features & proto::kFeatureXInputSlotLock) &&
+        xinputSlot >= proto::kControllerSlots) {
       failed |= proto::kFeatureXInputSlotLock;
       Log(LogLevel::Warn, "Slot lock requested without a valid slot");
     }

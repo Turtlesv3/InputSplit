@@ -1,6 +1,6 @@
 // main.cpp — inputsplit-helper.exe
 //
-// Started by the Electron main process with stdin/stdout pipes. Reads one JSON request per
+// Started by the desktop shell with stdin/stdout pipes. Reads one JSON request per
 // line from stdin, answers on stdout. It can also be used by hand from a terminal:
 //
 //   > inputsplit-helper.exe
@@ -24,6 +24,7 @@
 
 #include "../common/hook_protocol.h"
 #include "../common/version.h"
+#include "product_config.h"
 #include "controllers.h"
 #include "control_pipe.h"
 #include "pad_bridge.h"
@@ -71,7 +72,9 @@ HWND HwndFromJson(const Json& value) {
 uint32_t SlotFromJson(const Json& params) {
   if (!params.contains("xinputSlot") || params["xinputSlot"].is_null()) return proto::kNoSlot;
   int slot = params["xinputSlot"].get<int>();
-  return (slot >= 0 && slot <= 3) ? static_cast<uint32_t>(slot) : proto::kNoSlot;
+  return (slot >= 0 && slot < static_cast<int>(proto::kControllerSlots))
+             ? static_cast<uint32_t>(slot)
+             : proto::kNoSlot;
 }
 
 // Executes one request. Throws HelperError for expected failures; nlohmann exceptions
@@ -80,7 +83,7 @@ Json Handle(const std::string& method, const Json& params,
             const PadCaller& caller = PadCaller{}) {
   if (method == "hello") {
     return Json{{"helperVersion", INPUTSPLIT_VERSION},
-                {"protocolVersion", 1},
+                {"protocolVersion", proto::kHelperProtocolVersion},
                 {"hookProtocolVersion", proto::kProtocolVersion},
                 {"architecture", ArchitectureName(SelfArchitecture())},
                 {"windowsBuild", WindowsBuildNumber()},
@@ -176,16 +179,17 @@ Json Handle(const std::string& method, const Json& params,
       tuning.buttonMap[i] = i < static_cast<int>(map.size()) ? map[i].get<uint8_t>()
                                                              : static_cast<uint8_t>(i);
     }
-    for (int i = 0; i < 4; ++i) tuning.playerSlots[i] = static_cast<uint8_t>(i);
+    for (uint32_t i = 0; i < proto::kControllerSlots; ++i)
+      tuning.playerSlots[i] = static_cast<uint8_t>(i);
     if (params.contains("playerSlots")) {
       const Json& slots = params["playerSlots"];
-      for (int i = 0; i < 4 && i < static_cast<int>(slots.size()); ++i) {
+      for (uint32_t i = 0; i < proto::kControllerSlots && i < slots.size(); ++i) {
         tuning.playerSlots[i] = slots[i].get<uint8_t>();
       }
     }
     if (params.contains("keyMap")) {
       const Json& keys = params["keyMap"];
-      for (int i = 0; i < proto::kKeyBindings && i < static_cast<int>(keys.size()); ++i) {
+      for (uint32_t i = 0; i < proto::kKeyMapEntries && i < keys.size(); ++i) {
         tuning.keyMap[i] = keys[i].get<uint8_t>();
       }
     }
@@ -302,7 +306,7 @@ void Dispatch(const std::string& line) {
 std::wstring DefaultHookPath() {
   wchar_t path[MAX_PATH * 2];
   DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH * 2);
-  return DirectoryOf(std::wstring(path, length)) + L"\\InputSplitHook64.dll";
+  return DirectoryOf(std::wstring(path, length)) + L"\\" + INPUTSPLIT_HOOK_DLL64_NAME;
 }
 
 }  // namespace

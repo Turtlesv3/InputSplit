@@ -1,6 +1,7 @@
-// Builds the native layer and copies the binaries to resources/native (packaged with the app).
-// Two configurations: 64-bit (helper, InputSplitHook64.dll, Probe) and 32-bit
-// (InputSplitHook32.dll for 32-bit games, InputSplitProbe32.exe).
+// Builds the native layer and copies the binaries to resources/native (packaged with the desktop app).
+// File names come from product.json.
+// Two configurations: 64-bit (helper, pad CLI, 64-bit hook, Probe) and 32-bit
+// (hook DLL for 32-bit games, 32-bit Probe).
 //
 //   Windows: Visual Studio 2022 (or Build Tools) with the C++ workload → MSVC Release build
 //   Linux:   mingw-w64 + CMake (cross-compile, for checks)            → MinGW Release build
@@ -10,6 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { loadProduct } from './product.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const source = join(root, 'native')
@@ -120,11 +122,12 @@ const bin32 = build(32)
 
 const target = join(root, 'resources', 'native')
 mkdirSync(target, { recursive: true })
+const product = loadProduct()
 const outputs = [
-  [bin64, 'inputsplit-helper.exe'],
-  [bin64, 'inputsplit-pad.exe'],
-  [bin64, 'InputSplitHook64.dll'],
-  [bin32, 'InputSplitHook32.dll'],
+  [bin64, product.helperExe],
+  [bin64, product.padExe],
+  [bin64, product.hookDll64],
+  [bin32, product.hookDll32],
 ]
 for (const [dir, file] of outputs) {
   copyFileSync(join(dir, file), join(target, file))

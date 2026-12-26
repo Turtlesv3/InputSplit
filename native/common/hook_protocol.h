@@ -16,6 +16,19 @@
 namespace inputsplit::proto {
 
 constexpr uint32_t kMagic = 0x4C505349;  // "ISPL" in little-endian
+// JSON stdio protocol between the desktop shell and inputsplit-helper.exe ("hello").
+constexpr uint32_t kHelperProtocolVersion = 1;
+// XInput controller slots 0..3 (pad bridge, slot lock, tuning player order).
+constexpr uint32_t kControllerSlots = 4;
+// Key emulation map: 16 XInput button bits + 6 extra bindings, padded to 24 bytes.
+constexpr uint32_t kKeyMapEntries = 24;
+// Log message text capacity (UTF-8 bytes including the terminator).
+constexpr uint32_t kLogTextBytes = 480;
+// Pad bridge shared-memory heartbeat period and staleness threshold.
+constexpr uint32_t kPadBridgeHeartbeatMs = 100;
+constexpr uint32_t kPadBridgeStaleMs = 5000;
+// Helper -> hook heartbeat period; the hook times out after missing several.
+constexpr uint32_t kHelperHeartbeatIntervalMs = 1000;
 constexpr uint16_t kProtocolVersion = 9;  // 2: DirectInput / Raw Input counters, 3: frame stats,
                                           // 4: tuning, 5: player order, 6: pad bridge,
                                           // 7: keys in tuning, 8: helper heartbeat,
@@ -47,7 +60,7 @@ enum Feature : uint32_t {
   kFeatureBlockMouse = 1u << 5,        // game cannot see mouse input, clicks do not activate it
   kFeatureCursorGuard = 1u << 6,       // game cannot move or confine the shared cursor
 };
-constexpr uint32_t kAllFeatures = (1u << 7) - 1;
+constexpr uint32_t kAllFeatures = (kFeatureCursorGuard << 1) - 1;
 
 // Input/engine APIs detected in the game process (GetModuleHandle checks).
 enum DetectedApi : uint32_t {
@@ -124,10 +137,10 @@ struct TuningMessage {
   uint8_t buttonMap[16];
   // Without slot lock (the game reads every controller): the physical slot behind the
   // game's player 1..4. Identity (0, 1, 2, 3) = Windows' own order.
-  uint8_t playerSlots[4];
+  uint8_t playerSlots[kControllerSlots];
   // Keys pressed in the game by the controller (games without controller support): a
   // virtual-key code per KeyBinding, 0 = none. All zeros = off.
-  uint8_t keyMap[24];
+  uint8_t keyMap[kKeyMapEntries];
   uint32_t reserved2;
 };
 constexpr uint8_t kButtonOff = 0xFF;
@@ -180,7 +193,7 @@ struct LogMessage {
   Header header;
   uint32_t level;  // 0 debug, 1 info, 2 warn, 3 error
   uint32_t reserved;
-  char text[480];  // UTF-8, zero-terminated
+  char text[kLogTextBytes];  // UTF-8, zero-terminated
 };
 
 // Pad bridge: PlayStation and Nintendo controllers shown to isolated games as XInput
@@ -232,7 +245,7 @@ struct PadBridgeMemory {
   uint64_t heartbeat;  // GetTickCount64() when the helper last refreshed the section
   uint32_t heartbeatIntervalMs;  // refresh period (100 ms)
   uint32_t reserved0;
-  BridgedPad slots[4];
+  BridgedPad slots[kControllerSlots];
 };
 #pragma pack(pop)
 

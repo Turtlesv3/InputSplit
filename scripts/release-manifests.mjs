@@ -1,23 +1,23 @@
-// Generates the Scoop and winget distribution manifests for a release.
+// Generates the Scoop and winget distribution manifests for a release from product.json.
 //
 // Usage:
-//   node scripts/release-manifests.mjs --version 0.1.29 --sha256 <64-hex> \\
-//     [--url https://github.com/narkotrxll/InputSplit/releases/download/v0.1.29/InputSplit.exe] \\
-//     [--date YYYY-MM-DD] [--output <repo root>]
-//   node scripts/release-manifests.mjs --version 0.1.29 --checksum-file dist/InputSplit.exe.sha256 ...
+//   node scripts/release-manifests.mjs --version <x.y.z> --sha256 <64-hex> \
+//     [--url <release asset url>] [--date YYYY-MM-DD] [--output <repo root>]
+//   node scripts/release-manifests.mjs --version <x.y.z> --checksum-file <asset>.sha256 ...
 //
-// Writes bucket/inputsplit.json and packaging/winget/narkotrxll.InputSplit/<version>/ (three YAML
+// Writes bucket/<product.id>.json and packaging/winget/<PackageId>/<version>/ (three YAML
 // files) under the output root. Pure render functions are exported for tests.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { loadProduct } from './product.mjs'
 
-export const REPOSITORY = 'narkotrxll/InputSplit'
-export const WINGET_PACKAGE_ID = 'narkotrxll.InputSplit'
+const product = loadProduct()
+export const REPOSITORY = product.repository
+export const OWNER = product.owner
+export const WINGET_PACKAGE_ID = `${product.owner}.${product.name}`
 export const WINGET_MANIFEST_VERSION = '1.28.0'
-export const DEFAULT_DESCRIPTION =
-  'Play on the TV with a controller while someone else keeps working on the same Windows PC.'
-
-const REPO_URL = `https://github.com/${REPOSITORY}`
+export const DEFAULT_DESCRIPTION = product.description
+const REPO_URL = product.repositoryUrl
 
 export function normalizeVersion(version) {
   const value = String(version ?? '').trim()
@@ -37,7 +37,7 @@ export function normalizeSha256(value) {
   return hash
 }
 
-/** Reads the first hash from a `sha256sum`-style file ("<hash>  InputSplit.exe" or "<hash> *InputSplit.exe"). */
+/** Reads the first hash from a checksum file ("<hash>  <asset>" or "<hash> *<asset>"). */
 export function parseChecksumFile(text) {
   const line = String(text ?? '')
     .split(/\r?\n/)
@@ -63,8 +63,12 @@ export function normalizeReleaseDate(value) {
   return date
 }
 
+export function desktopAssetName(version) {
+  return product.desktopAssetName(normalizeVersion(version))
+}
+
 export function defaultInstallerUrl(version) {
-  return `${REPO_URL}/releases/download/v${normalizeVersion(version)}/InputSplit.exe`
+  return `${product.releasesUrl}/download/v${normalizeVersion(version)}/${product.desktopAssetName(version)}`
 }
 
 export function normalizeInstallerUrl(value) {
@@ -86,36 +90,30 @@ function normalizeInput(input) {
   }
 }
 
-/** Scoop manifest object (bucket/inputsplit.json). */
+/** Scoop manifest object (bucket/<product.id>.json). */
 export function scoopManifest(input) {
   const { version, sha256, installerUrl, description } = normalizeInput(input)
   return {
     version,
     description,
     homepage: REPO_URL,
-    license: 'MIT',
-    notes: 'InputSplit updates itself; you can turn that off in Settings > Updates.',
+    license: product.license,
+    notes: 'Installed copies update themselves from Settings > Updates; you can turn that off there.',
     architecture: {
       '64bit': {
-        url: `${installerUrl}#/setup.exe`,
+        url: installerUrl,
         hash: sha256,
       },
     },
-    installer: {
-      file: 'setup.exe',
-      args: ['/S', '/D=$dir'],
-    },
-    uninstaller: {
-      file: 'Uninstall InputSplit.exe',
-      args: ['/S', '_?=$dir'],
-    },
+    bin: product.name + '.exe',
+    shortcuts: [[product.name + '.exe', product.name]],
     checkver: {
       github: REPO_URL,
     },
     autoupdate: {
       architecture: {
         '64bit': {
-          url: `${REPO_URL}/releases/download/v$version/InputSplit.exe#/setup.exe`,
+          url: `${product.releasesUrl}/download/v$version/${product.desktopAssetName('$version')}`,
           hash: {
             url: '$url.sha256',
           },
@@ -125,11 +123,11 @@ export function scoopManifest(input) {
   }
 }
 
-/** Scoop manifest text, formatted like the existing bucket file (2-space JSON, inline args arrays). */
+/** Scoop manifest text (2-space JSON, inline shortcut arrays). */
 export function renderScoopManifest(input) {
   const manifest = scoopManifest(input)
   const q = (value) => JSON.stringify(value)
-  const args = (values) => `[${values.map(q).join(', ')}]`
+  const shortcuts = `[${manifest.shortcuts.map((pair) => `[${pair.map(q).join(', ')}]`).join(', ')}]`
   return [
     '{',
     `  "version": ${q(manifest.version)},`,
@@ -143,14 +141,8 @@ export function renderScoopManifest(input) {
     `      "hash": ${q(manifest.architecture['64bit'].hash)}`,
     '    }',
     '  },',
-    '  "installer": {',
-    `    "file": ${q(manifest.installer.file)},`,
-    `    "args": ${args(manifest.installer.args)}`,
-    '  },',
-    '  "uninstaller": {',
-    `    "file": ${q(manifest.uninstaller.file)},`,
-    `    "args": ${args(manifest.uninstaller.args)}`,
-    '  },',
+    `  "bin": ${q(manifest.bin)},`,
+    `  "shortcuts": ${shortcuts},`,
     '  "checkver": {',
     `    "github": ${q(manifest.checkver.github)}`,
     '  },',
@@ -175,8 +167,11 @@ export function renderWingetInstallerManifest(input) {
     `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.${WINGET_MANIFEST_VERSION}.schema.json`,
     `PackageIdentifier: ${WINGET_PACKAGE_ID}`,
     `PackageVersion: ${version}`,
-    'InstallerType: nullsoft',
-    'Scope: user',
+    'InstallerType: zip',
+    'NestedInstallerType: portable',
+    'NestedInstallerFiles:',
+    `  - RelativeFilePath: ${product.name}.exe`,
+    `    PortableCommandAlias: ${product.name.toLowerCase()}`,
     'InstallModes:',
     '  - interactive',
     '  - silent',
@@ -199,16 +194,14 @@ export function renderWingetLocaleManifest(input) {
     `PackageIdentifier: ${WINGET_PACKAGE_ID}`,
     `PackageVersion: ${version}`,
     'PackageLocale: en-US',
-    'Publisher: narkotrxll',
-    'PublisherUrl: https://github.com/narkotrxll',
-    `PublisherSupportUrl: ${REPO_URL}/issues`,
-    `PrivacyUrl: ${REPO_URL}#privacy`,
-    'Author: narkotrxll',
-    'PackageName: InputSplit',
+    `Publisher: ${product.author}`,
+    `PublisherUrl: https://github.com/${product.owner}`,
+    `PublisherSupportUrl: ${product.issuesUrl}`,
+    `PackageName: ${product.name}`,
     `PackageUrl: ${REPO_URL}`,
-    'License: MIT',
-    `LicenseUrl: ${REPO_URL}/blob/main/LICENSE`,
-    'Copyright: Copyright (c) 2026 narkotrxll',
+    `License: ${product.license}`,
+    `LicenseUrl: ${product.licenseUrl}`,
+    `Copyright: ${product.copyright}`,
     `ShortDescription: ${DEFAULT_DESCRIPTION}`,
     'Description: |-',
     '  InputSplit keeps one chosen game running in the background: the game keeps reading its',
@@ -216,7 +209,7 @@ export function renderWingetLocaleManifest(input) {
     '  and mouse. One person plays on the TV with a gamepad while another keeps working on the',
     '  monitors. Meant for single-player and offline games; games with anti-cheat are refused by',
     '  default.',
-    'Moniker: inputsplit',
+    `Moniker: ${product.name.toLowerCase()}`,
     'Tags:',
     '  - controller',
     '  - gamepad',
@@ -225,7 +218,7 @@ export function renderWingetLocaleManifest(input) {
     '  - background-input',
     '  - focus',
     '  - multi-monitor',
-    `ReleaseNotesUrl: ${REPO_URL}/releases/tag/v${version}`,
+    `ReleaseNotesUrl: ${product.releasesUrl}/tag/v${version}`,
     'ManifestType: defaultLocale',
     `ManifestVersion: ${WINGET_MANIFEST_VERSION}`,
     '',
@@ -250,7 +243,7 @@ export function renderManifests(input) {
   const normalized = normalizeInput(input)
   const wingetDir = `packaging/winget/${WINGET_PACKAGE_ID}/${normalized.version}`
   return [
-    { path: 'bucket/inputsplit.json', content: renderScoopManifest(normalized) },
+    { path: `bucket/${product.id}.json`, content: renderScoopManifest(normalized) },
     {
       path: `${wingetDir}/${WINGET_PACKAGE_ID}.installer.yaml`,
       content: renderWingetInstallerManifest(normalized),
@@ -309,7 +302,7 @@ function parseArgs(argv) {
 }
 
 const USAGE = `Usage: node scripts/release-manifests.mjs --version <x.y.z> (--sha256 <hex> | --checksum-file <file>)
-       [--url <installer url>] [--date <YYYY-MM-DD>] [--output <root>] [--description <text>]`
+       [--url <package url>] [--date <YYYY-MM-DD>] [--output <root>] [--description <text>]`
 
 function main(argv) {
   const options = parseArgs(argv)
@@ -328,23 +321,13 @@ function main(argv) {
   }
   const version = normalizeVersion(options.version)
   const outputRoot = resolve(options.output ?? resolve(import.meta.dirname, '..'))
-  let description = options.description
-  if (!description) {
-    try {
-      const pkg = JSON.parse(readFileSync(join(outputRoot, 'package.json'), 'utf8'))
-      if (typeof pkg.description === 'string' && pkg.description.trim())
-        description = pkg.description
-    } catch {
-      // No package.json next to the output root: fall back to the built-in description.
-    }
-  }
   const written = writeManifests({
     outputRoot,
     version,
     sha256,
     installerUrl: options.url ?? defaultInstallerUrl(version),
     releaseDate: options.date ?? new Date().toISOString().slice(0, 10),
-    description,
+    description: options.description ?? DEFAULT_DESCRIPTION,
   })
   for (const path of written) console.log(`wrote ${path}`)
 }

@@ -100,7 +100,7 @@ DWORD WINAPI Worker(LPVOID) {
 
 }  // namespace
 
-void SetKeyMap(const uint8_t (&keyMap)[24]) {
+void SetKeyMap(const uint8_t (&keyMap)[proto::kKeyMapEntries]) {
   bool any = false;
   for (int i = 0; i < proto::kKeyBindings; ++i) {
     g_keyMap[i].store(keyMap[i], std::memory_order_relaxed);

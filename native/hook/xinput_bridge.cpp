@@ -24,6 +24,7 @@
 #include <xinput.h>
 
 #include <mutex>
+#include <string>
 
 #include "../common/hold_repeat.h"
 #include "../common/xinput_merge.h"
@@ -62,7 +63,7 @@ std::atomic<bool> g_gameWantsEnabled{true};  // last value the game passed to XI
 // The helper owns a named section and refreshes its header heartbeat while it is alive. A
 // cached view is revalidated on every access; a stale view (helper stopped, crashed or was
 // restarted) is unmapped and the section is reopened with a short retry interval.
-constexpr ULONGLONG kBridgeStaleMs = 5000;
+constexpr ULONGLONG kBridgeStaleMs = proto::kPadBridgeStaleMs;
 constexpr ULONGLONG kBridgeRetryMs = 750;
 
 std::mutex g_bridgeMutex;
@@ -123,7 +124,7 @@ proto::PadBridgeMemory* AcquireBridgeLocked() {
 // Only while InputSplit isolates this game; a stopped session leaves the game as it was.
 // Caller holds g_bridgeMutex.
 proto::BridgedPad* BridgedEntryLocked(DWORD physical) {
-  if (physical > 3 || g_active.load(std::memory_order_relaxed) == 0) return nullptr;
+  if (physical >= proto::kControllerSlots || g_active.load(std::memory_order_relaxed) == 0) return nullptr;
   proto::PadBridgeMemory* bridge = AcquireBridgeLocked();
   if (bridge == nullptr || bridge->slots[physical].connected == 0) return nullptr;
   return &bridge->slots[physical];
@@ -178,7 +179,7 @@ uint32_t MergedPacketNumber(const XINPUT_GAMEPAD& pad) {
 }
 
 bool ReadSlotState(DWORD slot, bool extended, XINPUT_STATE* state) {
-  if (state == nullptr || slot > 3) return false;
+  if (state == nullptr || slot >= proto::kControllerSlots) return false;
   GetStateFn real = extended && g_real.getStateEx != nullptr ? g_real.getStateEx : g_real.getState;
   if (real != nullptr && real(slot, state) == ERROR_SUCCESS) return true;
   return ReadBridged(slot, state);
@@ -194,8 +195,8 @@ bool ReadMergedPlayerOne(DWORD primary, bool extended, XINPUT_STATE* state) {
     pad::MergeGamepad(source.Gamepad, merged);
     any = true;
   };
-  if (primary <= 3) include(primary);
-  for (DWORD slot = 0; slot < 4; ++slot) {
+  if (primary < proto::kControllerSlots) include(primary);
+  for (DWORD slot = 0; slot < proto::kControllerSlots; ++slot) {
     if (slot != primary) include(slot);
   }
   if (!any) return false;
@@ -209,10 +210,13 @@ bool ReadMergedPlayerOne(DWORD primary, bool extended, XINPUT_STATE* state) {
 // exercise their exact timing. Only the four D-pad bits and LB are touched here.
 
 std::mutex g_repeatMutex;
-pad::DpadRepeatBit g_repeat[4][4];      // [physical slot][D-pad bit]
-pad::ShoulderHoldMarker g_shoulder[4];  // [physical slot]
+pad::DpadRepeatBit g_repeat[proto::kControllerSlots][4];      // [physical slot][D-pad bit]
+pad::ShoulderHoldMarker g_shoulder[proto::kControllerSlots];  // [physical slot]
 
-bool IsT6ZombiesProcess() {
+// The Treyarch Zombies GSC scripts need D-pad hold repeat and the LB hold marker. The
+// process list defaults to t6zm.exe; set INPUTSPLIT_HOLD_REPEAT_PROCESS to a semicolon-
+// separated list of exe names (or "*" for every game) to enable it elsewhere.
+bool HoldRepeatEnabledForProcess() {
   static const bool result = [] {
     wchar_t path[MAX_PATH * 2] = {};
     const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
@@ -221,14 +225,30 @@ bool IsT6ZombiesProcess() {
     for (const wchar_t* p = path; *p != L'\0'; ++p) {
       if (*p == L'\\' || *p == L'/') name = p + 1;
     }
+    wchar_t overrideList[512] = {};
+    const DWORD overrideLength = GetEnvironmentVariableW(L"INPUTSPLIT_HOLD_REPEAT_PROCESS", overrideList, 512);
+    if (overrideLength > 0 && overrideLength < 512) {
+      std::wstring list(overrideList, overrideLength);
+      size_t start = 0;
+      while (start <= list.size()) {
+        const size_t end = list.find_first_of(L";,", start);
+        std::wstring token = list.substr(start, end == std::wstring::npos ? std::wstring::npos : end - start);
+        while (!token.empty() && token.front() == L' ') token.erase(token.begin());
+        while (!token.empty() && token.back() == L' ') token.pop_back();
+        if (token == L"*" || (!token.empty() && _wcsicmp(token.c_str(), name) == 0)) return true;
+        if (end == std::wstring::npos) break;
+        start = end + 1;
+      }
+      return false;
+    }
     return _wcsicmp(name, L"t6zm.exe") == 0;
   }();
   return result;
 }
 
 void ApplyHoldRepeat(DWORD physical, XINPUT_STATE* state) {
-  if (state == nullptr || physical > 3) return;
-  if (g_active.load(std::memory_order_relaxed) == 0 || !IsT6ZombiesProcess()) return;
+  if (state == nullptr || physical >= proto::kControllerSlots) return;
+  if (g_active.load(std::memory_order_relaxed) == 0 || !HoldRepeatEnabledForProcess()) return;
   const uint64_t now = GetTickCount64();
   std::lock_guard<std::mutex> lock(g_repeatMutex);
   uint16_t buttons = static_cast<uint16_t>(state->Gamepad.wButtons);
@@ -252,7 +272,7 @@ bool WriteBridgedRumble(DWORD physical, const XINPUT_VIBRATION* vibration) {
 DWORD WriteMergedRumble(XINPUT_VIBRATION* vibration) {
   if (vibration == nullptr) return ERROR_BAD_ARGUMENTS;
   bool any = false;
-  for (DWORD slot = 0; slot < 4; ++slot) {
+  for (DWORD slot = 0; slot < proto::kControllerSlots; ++slot) {
     if (g_real.setState != nullptr && g_real.setState(slot, vibration) == ERROR_SUCCESS) {
       any = true;
     } else if (WriteBridgedRumble(slot, vibration)) {
@@ -302,7 +322,7 @@ bool MapUserIndex(DWORD userIndex, DWORD& physical) {
     return true;
   }
   DWORD slot = g_xinputSlot.load(std::memory_order_relaxed);
-  if (slot > 3) return false;
+  if (slot >= proto::kControllerSlots) return false;
   if (userIndex == 0 || userIndex == kUserIndexAny) {
     physical = slot;
     return true;
@@ -384,7 +404,7 @@ DWORD WINAPI DetourGetCapabilities(DWORD userIndex, DWORD flags, XINPUT_CAPABILI
   };
   DWORD result = read(physical);
   if (result != ERROR_SUCCESS && IsActive(proto::kFeatureXInputSlotLock)) {
-    for (DWORD slot = 0; slot < 4 && result != ERROR_SUCCESS; ++slot) {
+    for (DWORD slot = 0; slot < proto::kControllerSlots && result != ERROR_SUCCESS; ++slot) {
       if (slot != physical) result = read(slot);
     }
   }
@@ -402,7 +422,7 @@ DWORD WINAPI DetourGetBattery(DWORD userIndex, BYTE devType, XINPUT_BATTERY_INFO
   };
   DWORD result = read(physical);
   if (result != ERROR_SUCCESS && IsActive(proto::kFeatureXInputSlotLock)) {
-    for (DWORD slot = 0; slot < 4 && result != ERROR_SUCCESS; ++slot) {
+    for (DWORD slot = 0; slot < proto::kControllerSlots && result != ERROR_SUCCESS; ++slot) {
       if (slot != physical) result = read(slot);
     }
   }

@@ -51,7 +51,7 @@ Two entry points exist:
 ### Quick start
 
 ```powershell
-$cli = "$env:LOCALAPPDATA\Programs\InputSplit\native\inputsplit-pad.exe"
+$cli = "$env:LOCALAPPDATA\Programs\InputSplit-Desktop\native\inputsplit-pad.exe"
 
 # A virtual pad owned by this shell. In an agent, point --owner-pid (or the
 # INPUTSPLIT_PAD_OWNER_PID environment variable) at a long-lived process you control.

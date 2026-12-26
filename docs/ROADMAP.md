@@ -27,16 +27,20 @@ must still be measured on Windows.**
 - 🔧 `scripts/poc/isolate.ps1`: drive the helper without the UI
 - ⏳ Experiments E1–E9 executed on a real PC, results recorded in `docs/COMPATIBILITY.md`
 
-## Phase 2 — Electron foundation ✅
+## Phase 2 — Desktop foundation ✅
 
-- ✅ electron-vite + Vue 3 + TypeScript (strict) + Tailwind CSS 4
-- ✅ ESLint + Prettier, Vitest unit tests (shared, main, preload, renderer, release manifests)
-- ✅ Typed IPC contract with Zod validation and sender checks
-- ✅ Settings and profiles persistence (atomic JSON writes, schema validation)
-- ✅ Helper supervision (handshake, ping watchdog, restart with back-off)
-- ✅ Dev-only simulated backend (labelled in the UI, never in packaged builds)
-- 🔧 electron-builder NSIS configuration (built by the Windows CI job; installer not yet
-  tested by hand)
+- ✅ WPF (.NET 9) desktop app in `desktop/` — the main InputSplit product
+- ✅ `product.json` single metadata source: identity, version, URLs, hotkey, install folder,
+  uninstall GUID and native file names consumed by MSBuild, CMake, Node scripts and PowerShell
+- ✅ Native helper and hook DLLs staged under `resources/native` / packaged in the zip
+- ✅ Typed helper protocol models and `HelperClient` supervision (handshake, ping watchdog,
+  restart with back-off) in `InputSplit.Core`
+- ✅ Settings, profiles, play time and compatibility history stored atomically in
+  `%APPDATA%\inputsplit\`
+- ✅ Built-in updater: GitHub Releases check, asset download, SHA-256 verification, extract
+  and replace on restart
+- ✅ Backup export/import and "Report a problem" diagnostics
+- ✅ Desktop test runner (console, 44 tests) and headless smoke harness
 
 ## Phase 3 — Polished UI 🔧
 
@@ -44,8 +48,9 @@ must still be measured on Windows.**
 - ✅ Onboarding with risk acknowledgement
 - ✅ Diagnostics drawer, tray, close-to-tray, dark and light themes, Ctrl+1…6 navigation
 - ✅ Status model: Ready / Isolating / Active / Limited Support / Error / Disconnected
-- ⏳ Accessibility audit (keyboard-only pass, screen reader labels review)
-- ⏳ README screenshots from a real Windows run (current ones use the simulated backend)
+- ✅ Backup export/import and Report a problem dialog
+- 🔧 Accessibility audit (keyboard-only pass, screen reader labels review)
+- ⏳ README screenshots from a real Windows run
 
 ## Phase 4 — Native integration 🔧
 
@@ -69,14 +74,14 @@ to test), and checking the 🔧 items on real Windows (Phase 5).
 - 🔧 FPS and input-latency overlay on the game's screen (hold LB + RB, tap Menu)
 - 🔧 Start with Windows, Windows notifications, profiles in the tray
 - 🔧 Update check, background download and install on restart from GitHub Releases (SHA-256 verified)
+  (implemented in `desktop/`; live update flow still needs a real release run)
 - 🔧 Onboarding checks the controller and picks the TV
 - 🔧 Built-in compatibility list and local per-game history
 - 🔧 Two players: two games at once, each locked to its own controller (needs Windows testing)
-- 🔧 Native WPF desktop shell (`desktop/`): Core model, stores, sessions, seats and helper
-  client with 32 console tests, a smoke harness, app services on `SeatCoordinator` and
-  dashboard Player 1 / Player 2 seat tabs
-- 🔧 Profiles from the Steam, Epic Games and GOG Galaxy libraries; play time per profile
-- 🔧 Backup (export/import of profiles, settings and play time); "Report a problem"
+- ✅ Native WPF desktop shell (`desktop/`): Core model, stores, sessions, seats and helper
+  client with 44 console tests, a smoke harness, app services on `SeatCoordinator`, dashboard
+  Player 1 / Player 2 seat tabs, built-in updates, backup and report a problem
+- ✅ Profiles from the Steam, Epic Games and GOG Galaxy libraries; play time per profile
 
 ## Phase 5 — Testing ⏳
 
@@ -86,14 +91,17 @@ to test), and checking the 🔧 items on real Windows (Phase 5).
 - ⏳ Scenarios: focus loss, Alt+Tab, clicks on another monitor, typing, controller
   reconnect, game exit during isolation, InputSplit exit, helper kill
 - ⏳ CPU/RAM/latency measurements
-- ⏳ End-to-end UI tests (Playwright `_electron`, simulated backend) in CI
+- ⏳ End-to-end desktop UI automation on Windows in CI
 
 ## Phase 6 — Release preparation 🔧
 
 - ✅ README, architecture docs, third-party notices, generated license bundle
-- 🔧 GitHub Actions: lint/typecheck/tests/build on Linux, MinGW compile check, MSVC +
-  installer on Windows, GitHub release with a new version tag on every push to main
+- 🔧 GitHub Actions: Node script tests, MinGW compile check, Windows MSVC build + native/smoke
+  tests + self-contained WPF zip package, GitHub release with a new version tag on every push
+  to main and generated Scoop/winget manifests
 - ✅ Release notes for the 0.1.x line (`docs/RELEASE_NOTES.md`)
+- ✅ Per-user installer scripts (`install.ps1` / `install.cmd` / `uninstall.ps1`) in the zip
+- ✅ Automatic Scoop and winget manifest generation after each release
 - ⏳ Code signing (strongly recommended: injection tools trigger antivirus heuristics)
 - ⏳ Installation guide with real screenshots
 

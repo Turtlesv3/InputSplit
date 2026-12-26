@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "product_config.h"
 #include "util.h"
 
 namespace inputsplit::helper {
@@ -87,12 +88,13 @@ bool IsKnownNonGameExe(const std::wstring& lowerExe) {
       L"epicgameslauncher.exe", L"notepad.exe", L"notepad++.exe", L"windowsterminal.exe",
       L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"idea64.exe", L"rider64.exe",
       L"pycharm64.exe", L"webstorm64.exe", L"obs64.exe", L"ms-teams.exe", L"teams.exe",
-      L"outlook.exe", L"winword.exe", L"excel.exe", L"powerpnt.exe", L"inputsplit.exe",
+      L"outlook.exe", L"winword.exe", L"excel.exe", L"powerpnt.exe",
       L"applicationframehost.exe", L"systemsettings.exe", L"textinputhost.exe",
       L"shellexperiencehost.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
       L"galaxyclient.exe", L"eadesktop.exe", L"ubisoftconnect.exe", L"battle.net.exe",
       L"xboxpcapp.exe", L"gamebar.exe", L"taskmgr.exe", L"mstsc.exe", L"zoom.exe",
       L"whatsapp.exe", L"figma.exe", L"notion.exe", L"obsidian.exe", L"cursor.exe"};
+  if (lowerExe == ToLower(INPUTSPLIT_APP_EXE_NAME)) return true;
   for (const wchar_t* name : kNotGames) {
     if (lowerExe == name) return true;
   }

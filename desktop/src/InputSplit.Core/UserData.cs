@@ -193,6 +193,68 @@ public sealed class ProfilesStore
         Changed?.Invoke();
     }
 
+    /// <summary>Adds new profiles and replaces same-named ones; invalid game files are skipped.</summary>
+    public async Task<BackupImportResult> ImportManyAsync(IReadOnlyList<ProfileRecord> incoming, AppLog? log = null)
+    {
+        await _lock.WaitAsync().ConfigureAwait(false);
+        var counts = new BackupImportResult(0, 0, 0);
+        try
+        {
+            var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            var next = _profiles.Select(p => p.Clone()).ToList();
+            int added = 0, updated = 0, skipped = 0;
+            foreach (var profile in incoming)
+            {
+                if (!BackupService.IsValidExecutable(profile.ExeName, profile.ExePath))
+                {
+                    skipped++;
+                    continue;
+                }
+                var index = next.FindIndex(p => string.Equals(p.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                {
+                    var existing = next[index];
+                    var replacement = profile.Clone();
+                    replacement.Id = existing.Id;
+                    replacement.CreatedAt = existing.CreatedAt ?? now;
+                    replacement.UpdatedAt = now;
+                    replacement.LastUsedAt = string.CompareOrdinal(existing.LastUsedAt ?? "", profile.LastUsedAt ?? "") > 0
+                        ? existing.LastUsedAt
+                        : profile.LastUsedAt;
+                    next[index] = replacement;
+                    updated++;
+                }
+                else
+                {
+                    var copy = profile.Clone();
+                    if (copy.Id.Length == 0 || next.Any(p => p.Id == copy.Id))
+                        copy.Id = Guid.NewGuid().ToString();
+                    copy.UpdatedAt = now;
+                    if (copy.CreatedAt is null) copy.CreatedAt = now;
+                    next.Add(copy);
+                    added++;
+                }
+            }
+            if (added + updated > 0)
+            {
+                await PersistAsync(next).ConfigureAwait(false);
+                _profiles = next;
+            }
+            counts = new BackupImportResult(added, updated, skipped);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Warn($"profiles.json could not be saved ({ex.Message})");
+            counts = new BackupImportResult(0, 0, incoming.Count);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+        if (counts.Added + counts.Updated > 0) Changed?.Invoke();
+        return counts;
+    }
+
     public ProfileRecord? FindByExe(string exeName) =>
         _profiles.FirstOrDefault(p => string.Equals(p.ExeName, exeName, StringComparison.OrdinalIgnoreCase));
 
@@ -337,6 +399,59 @@ public sealed class PlaytimeStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log?.Warn($"playtime.json could not be saved ({ex.Message})");
+            return;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Keeps the longer total when the same game exists in both, and the later date.</summary>
+    public async Task MergeAsync(IReadOnlyDictionary<string, PlaytimeRecord> incoming, AppLog? log = null)
+    {
+        await _lock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var games = _games.ToDictionary(
+                pair => pair.Key,
+                pair => new PlaytimeRecord
+                {
+                    TotalMs = pair.Value.TotalMs,
+                    Sessions = pair.Value.Sessions,
+                    LastPlayedAt = pair.Value.LastPlayedAt,
+                },
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var (exe, record) in incoming)
+            {
+                var key = exe.ToLowerInvariant();
+                if (!games.TryGetValue(key, out var current) || record.TotalMs > current.TotalMs)
+                {
+                    games[key] = new PlaytimeRecord
+                    {
+                        TotalMs = record.TotalMs,
+                        Sessions = record.Sessions,
+                        LastPlayedAt = current is not null &&
+                            string.CompareOrdinal(current.LastPlayedAt ?? "", record.LastPlayedAt ?? "") > 0
+                            ? current.LastPlayedAt
+                            : record.LastPlayedAt,
+                    };
+                }
+            }
+            if (games.Count > MaxGames)
+            {
+                games = games
+                    .OrderByDescending(pair => pair.Value.LastPlayedAt ?? "", StringComparer.Ordinal)
+                    .Take(MaxGames)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+            }
+            await PersistAsync(games).ConfigureAwait(false);
+            _games = games;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Warn($"playtime.json could not be saved ({ex.Message})");
             return;
         }
         finally

@@ -74,7 +74,7 @@ void SetTuning(const proto::TuningMessage& tuning) {
   bool order = false;
   for (int i = 0; i < 4; ++i) {
     uint8_t slot = tuning.playerSlots[i];
-    if (slot > 3) slot = static_cast<uint8_t>(i);
+    if (slot >= proto::kControllerSlots) slot = static_cast<uint8_t>(i);
     g_playerSlots[i].store(slot, std::memory_order_relaxed);
     order = order || slot != i;
   }

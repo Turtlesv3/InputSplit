@@ -5,14 +5,16 @@
 
 .DESCRIPTION
     Builds desktop\InputSplit.sln, runs the headless smoke harness against the real
-    native helper, publishes the WPF app and copies the helper executable and hook
-    DLLs next to it:
+    native helper, publishes the WPF app and copies the helper executables, hook DLLs,
+    LICENSE, third-party notices, product.json and the install/uninstall scripts next to it:
 
         artifacts\desktop\InputSplit.exe
         artifacts\desktop\native\inputsplit-helper.exe
         artifacts\desktop\native\inputsplit-pad.exe
         artifacts\desktop\native\InputSplitHook64.dll
         artifacts\desktop\native\InputSplitHook32.dll
+        artifacts\desktop\install.ps1, install.cmd, uninstall.ps1
+        artifacts\desktop\product.json
 
     The native binaries are taken from InputSplit\resources\native, which is produced
     by `npm run build:native` in the InputSplit repository root.
@@ -21,33 +23,45 @@
     Build configuration. Defaults to Release.
 
 .PARAMETER SelfContained
-    Publish with the .NET runtime bundled (win-x64). The default framework-dependent
-    publish needs the .NET 9 Desktop Runtime on the target PC.
+    Publish with the .NET runtime bundled. The default framework-dependent publish
+    needs the .NET 9 Desktop Runtime on the target PC.
+
+.PARAMETER Runtime
+    Runtime identifier for the publish and package name. Defaults to "runtime" in product.json.
 
 .PARAMETER SkipTests
     Skip the smoke harness.
+
+.PARAMETER Package
+    Also create the release zip and its .sha256 file under artifacts\.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1 -SelfContained
+    powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1 -SelfContained -Package
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [switch]$SelfContained,
-    [switch]$SkipTests
+    [string]$Runtime = '',
+    [switch]$SkipTests,
+    [switch]$Package
 )
 
 $ErrorActionPreference = 'Stop'
 
 $desktopDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir = Split-Path -Parent $desktopDir
+$productPath = Join-Path $repoDir 'product.json'
+$product = Get-Content -LiteralPath $productPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $Runtime) { $Runtime = $product.runtime }
 $artifactDir = Join-Path $repoDir 'artifacts\desktop'
 $nativeSource = Join-Path $repoDir 'resources\native'
-$nativeFiles = @('inputsplit-helper.exe', 'inputsplit-pad.exe', 'InputSplitHook64.dll', 'InputSplitHook32.dll')
+$nativeFiles = @($product.nativeFiles)
+$exeName = $product.name + '.exe'
 
 $dotnet = (Get-Command dotnet -ErrorAction Stop).Source
 
@@ -93,7 +107,7 @@ try {
         '-o', $artifactDir
     )
     if ($SelfContained) {
-        $publishArgs += @('-r', 'win-x64', '--self-contained', 'true')
+        $publishArgs += @('-r', $Runtime, '--self-contained', 'true')
     }
     & $dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
@@ -105,16 +119,39 @@ try {
     foreach ($name in $nativeFiles) {
         Copy-Item -LiteralPath (Join-Path $nativeSource $name) -Destination (Join-Path $nativeDest $name) -Force
     }
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination (Join-Path $artifactDir 'uninstall.ps1') -Force
+    foreach ($file in @('install.ps1', 'install.cmd', 'uninstall.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $artifactDir $file) -Force
+    }
+    Copy-Item -LiteralPath $productPath -Destination (Join-Path $artifactDir 'product.json') -Force
+    foreach ($file in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+        $source = Join-Path $repoDir $file
+        if (Test-Path -LiteralPath $source) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $artifactDir $file) -Force
+        }
+    }
 
-    $exe = Join-Path $artifactDir 'InputSplit.exe'
+    $exe = Join-Path $artifactDir $exeName
     $sizeMb = [Math]::Round(((Get-ChildItem -LiteralPath $artifactDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
     Write-Host ''
     Write-Host "Staged: $exe ($sizeMb MB total)" -ForegroundColor Green
-    Write-Host 'Run it, or tell a running copy to show or exit:'
-    Write-Host '    InputSplit.exe --hidden   start in the tray'
-    Write-Host '    InputSplit.exe            bring the running window to the front'
-    Write-Host '    InputSplit.exe --exit     stop isolation, stop the helper and exit'
+    Write-Host 'Run it, install it, or tell a running copy to show or exit:'
+    Write-Host "    install.cmd              install for the current user with shortcuts"
+    Write-Host "    $exeName --hidden   start in the tray"
+    Write-Host "    $exeName            bring the running window to the front"
+    Write-Host "    $exeName --exit     stop isolation, stop the helper and exit"
+
+    if ($Package) {
+        $assetName = "$($product.name)-Desktop-$($product.version)-$Runtime.zip"
+        $zipPath = Join-Path (Join-Path $repoDir 'artifacts') $assetName
+        $sumPath = "$zipPath.sha256"
+        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory($artifactDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+        $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText($sumPath, "$hash  $assetName`n", (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "Packaged: $zipPath" -ForegroundColor Green
+        Write-Host "SHA-256:  $hash"
+    }
 }
 finally {
     Pop-Location

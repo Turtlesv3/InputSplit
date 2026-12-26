@@ -286,7 +286,7 @@ public static class FeatureCatalog
     {
         "unsupportedPlatform" => "InputSplit works on Windows 10 and 11 only. The interface is shown for development.",
         "helperMissing" => "The native helper is missing. Reinstall InputSplit (developers: build the native layer first).",
-        "hookMissing" => "InputSplitHook64.dll is missing next to the helper. Reinstall InputSplit.",
+        "hookMissing" => $"{ProductInfo.HookDll64Name} is missing next to the helper. Reinstall {ProductInfo.Name}.",
         "helperCrashLoop" => "The native helper crashed several times in a row.",
         "helperExited" => "The native helper stopped unexpectedly and is restarting.",
         "protocolMismatch" => "The native helper belongs to a different InputSplit version. Reinstall InputSplit.",

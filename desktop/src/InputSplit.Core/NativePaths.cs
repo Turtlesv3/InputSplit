@@ -1,21 +1,37 @@
-// Well-known locations, shared by the app and the smoke harness.
+// Well-known locations, shared by the app, smoke harness and tests.
 using System.Reflection;
 
 namespace InputSplit.Core;
 
 public static class NativePaths
 {
-    public const string AppId = "inputsplit";
+    public static string HelperExeName => ProductInfo.HelperExeName;
+    public static string PadExeName => ProductInfo.PadExeName;
+    public static string HookDll64Name => ProductInfo.HookDll64Name;
+    public static string HookDll32Name => ProductInfo.HookDll32Name;
+    public const string LogFileName = "inputsplit.log";
+    public const string LogPreviousFileName = "inputsplit.previous.log";
+    public const string SettingsFileName = "settings.json";
+    public const string ProfilesFileName = "profiles.json";
+    public const string PlaytimeFileName = "playtime.json";
+    public const string CompatHistoryFileName = "compat-history.json";
+    public const string GameBarRestoreFileName = "gamebar-restore.json";
+    public const string HelperPathEnv = "INPUTSPLIT_HELPER_PATH";
+
+    public static string AppId => ProductInfo.Id;
 
     public static string AppDataDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppId);
 
     public static string LogsDirectory => Path.Combine(AppDataDirectory, "logs");
 
-    public static string SettingsPath => Path.Combine(AppDataDirectory, "settings.json");
-    public static string ProfilesPath => Path.Combine(AppDataDirectory, "profiles.json");
-    public static string PlaytimePath => Path.Combine(AppDataDirectory, "playtime.json");
-    public static string CompatHistoryPath => Path.Combine(AppDataDirectory, "compat-history.json");
+    public static string SettingsPath => Path.Combine(AppDataDirectory, SettingsFileName);
+    public static string ProfilesPath => Path.Combine(AppDataDirectory, ProfilesFileName);
+    public static string PlaytimePath => Path.Combine(AppDataDirectory, PlaytimeFileName);
+    public static string CompatHistoryPath => Path.Combine(AppDataDirectory, CompatHistoryFileName);
+
+    public static string UpdateCacheDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductInfo.Name, "updates");
 
     public static string AppVersion
     {
@@ -23,17 +39,19 @@ public static class NativePaths
         {
             var assembly = typeof(NativePaths).Assembly;
             var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            return string.IsNullOrEmpty(informational) ? "0.1.0" : informational.Split('+')[0];
+            if (!string.IsNullOrEmpty(informational)) return informational.Split('+')[0];
+            var version = assembly.GetName().Version;
+            return version is null ? "0.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
         }
     }
 
-    /// <summary>Path to inputsplit-helper.exe, or null when it was not shipped next to the app.</summary>
+    /// <summary>Path to the helper executable, or null when it was not shipped next to the app.</summary>
     public static string? FindHelperExecutable()
     {
-        var overridePath = Environment.GetEnvironmentVariable("INPUTSPLIT_HELPER_PATH");
+        var overridePath = Environment.GetEnvironmentVariable(HelperPathEnv);
         if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath)) return overridePath;
 
-        var direct = Path.Combine(AppContext.BaseDirectory, "native", "inputsplit-helper.exe");
+        var direct = Path.Combine(AppContext.BaseDirectory, "native", HelperExeName);
         if (File.Exists(direct)) return direct;
 
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -41,8 +59,8 @@ public static class NativePaths
         {
             var candidates = new[]
             {
-                Path.Combine(directory.FullName, "resources", "native", "inputsplit-helper.exe"),
-                Path.Combine(directory.FullName, "native", "build", "bin", "inputsplit-helper.exe"),
+                Path.Combine(directory.FullName, "resources", "native", HelperExeName),
+                Path.Combine(directory.FullName, "native", "build", "bin", HelperExeName),
             };
             foreach (var candidate in candidates)
                 if (File.Exists(candidate)) return candidate;

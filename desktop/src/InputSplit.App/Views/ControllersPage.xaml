@@ -700,6 +700,25 @@
                 </StackPanel>
             </Border>
 
+            <!-- Input tools -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0"
+                    Visibility="{Binding HasInputTools, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="INPUT TOOLS RUNNING" Style="{StaticResource SectionLabelText}" />
+                    <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="These programs add a virtual controller or turn buttons into keys. A game may see your controller twice or ignore the keyboard lock. Close them if a game behaves oddly." />
+                    <ItemsControl ItemsSource="{Binding DetectedInputTools}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource RowBorder}">
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource RowLabel}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- Controller behaviour -->
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>

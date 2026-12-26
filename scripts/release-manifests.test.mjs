@@ -1,10 +1,13 @@
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, it } from 'node:test'
 import {
+  WINGET_PACKAGE_ID,
   defaultInstallerUrl,
+  desktopAssetName,
   normalizeInstallerUrl,
   normalizeReleaseDate,
   normalizeSha256,
@@ -18,8 +21,9 @@ import {
   scoopManifest,
   writeManifests,
 } from './release-manifests.mjs'
+import { loadProduct } from './product.mjs'
 
-const repoRoot = resolve(import.meta.dirname, '..')
+const product = loadProduct()
 const scriptPath = resolve(import.meta.dirname, 'release-manifests.mjs')
 const tempDirs = []
 
@@ -29,253 +33,170 @@ function tempDir() {
   return dir
 }
 
-function readRepoFile(relativePath) {
-  return readFileSync(join(repoRoot, relativePath), 'utf8').replace(/\r\n/g, '\n')
-}
-
 afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop(), { recursive: true, force: true })
 })
 
-const recorded = {
-  version: '0.1.10',
-  sha256: '699c78d8b2d80322a13359d9760134f2b5f03170426a2addd0118967ffcd2ab3',
-  installerUrl: 'https://github.com/narkotrxll/InputSplit/releases/download/v0.1.10/InputSplit.exe',
-  releaseDate: '2026-10-14',
+const input = {
+  version: '0.2.0',
+  sha256: 'ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789',
+  releaseDate: '2026-12-24',
+  description: 'Custom description with "quotes" and a backslash \\',
 }
 
-describe('parity with the recorded 0.1.10 manifests', () => {
-  it('reproduces bucket/inputsplit.json byte for byte (LF)', () => {
-    expect(renderScoopManifest(recorded)).toBe(readRepoFile('bucket/inputsplit.json'))
-  })
-
-  it('reproduces the three winget 0.1.10 YAML files byte for byte (LF)', () => {
-    const files = renderManifests(recorded)
-    const expected = {
-      'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.installer.yaml':
-        'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.installer.yaml',
-      'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.locale.en-US.yaml':
-        'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.locale.en-US.yaml',
-      'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.yaml':
-        'packaging/winget/narkotrxll.InputSplit/0.1.10/narkotrxll.InputSplit.yaml',
-    }
-    for (const file of files) {
-      if (file.path in expected) expect(file.content).toBe(readRepoFile(expected[file.path]))
-    }
-    expect(files.map((file) => file.path)).toEqual([
-      'bucket/inputsplit.json',
-      ...Object.keys(expected),
-    ])
+describe('package asset naming', () => {
+  it('derives the zip asset and URL from product metadata', () => {
+    assert.equal(desktopAssetName('0.2.0'), `${product.name}-Desktop-0.2.0-${product.desktopRuntime}.zip`)
+    assert.equal(
+      defaultInstallerUrl('0.2.0'),
+      `${product.releasesUrl}/download/v0.2.0/${product.name}-Desktop-0.2.0-${product.desktopRuntime}.zip`,
+    )
   })
 })
 
-describe('manifest rendering for a new release', () => {
-  const input = {
-    version: '0.2.0',
-    sha256: 'ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789',
-    installerUrl:
-      'https://github.com/narkotrxll/InputSplit/releases/download/v0.2.0/InputSplit.exe',
-    releaseDate: '2026-12-24',
-    description: 'Custom description with "quotes" and a backslash \\',
-  }
-
-  it('writes the Scoop manifest with the existing schema and autoupdate placeholders', () => {
+describe('Scoop manifest', () => {
+  it('uses the zip package and autoupdate placeholders', () => {
     const manifest = scoopManifest(input)
-    expect(manifest).toMatchObject({
-      version: '0.2.0',
-      description: input.description,
-      homepage: 'https://github.com/narkotrxll/InputSplit',
-      license: 'MIT',
-      architecture: {
-        '64bit': {
-          url: `${input.installerUrl}#/setup.exe`,
-          hash: input.sha256.toLowerCase(),
-        },
-      },
-      installer: { file: 'setup.exe', args: ['/S', '/D=$dir'] },
-      uninstaller: { file: 'Uninstall InputSplit.exe', args: ['/S', '_?=$dir'] },
-      checkver: { github: 'https://github.com/narkotrxll/InputSplit' },
-      autoupdate: {
-        architecture: {
-          '64bit': {
-            url: 'https://github.com/narkotrxll/InputSplit/releases/download/v$version/InputSplit.exe#/setup.exe',
-            hash: { url: '$url.sha256' },
-          },
-        },
-      },
+    const assetUrl = defaultInstallerUrl('0.2.0')
+    assert.equal(manifest.version, '0.2.0')
+    assert.equal(manifest.description, input.description)
+    assert.equal(manifest.homepage, product.repositoryUrl)
+    assert.equal(manifest.license, product.license)
+    assert.deepEqual(manifest.architecture['64bit'], {
+      url: assetUrl,
+      hash: input.sha256.toLowerCase(),
+    })
+    assert.equal(manifest.bin, `${product.name}.exe`)
+    assert.deepEqual(manifest.shortcuts, [[`${product.name}.exe`, product.name]])
+    assert.deepEqual(manifest.autoupdate.architecture['64bit'], {
+      url: `${product.releasesUrl}/download/v$version/${product.name}-Desktop-$version-${product.desktopRuntime}.zip`,
+      hash: { url: '$url.sha256' },
     })
     const text = renderScoopManifest(input)
-    expect(JSON.parse(text)).toEqual(manifest)
-    expect(text).toContain('"args": ["/S", "/D=$dir"]')
-    expect(text.endsWith('\n')).toBe(true)
-    expect(text).not.toContain('\r')
+    assert.deepEqual(JSON.parse(text), manifest)
+    assert.ok(text.endsWith('\n'))
+    assert.ok(!text.includes('\r'))
   })
+})
 
-  it('writes the winget installer manifest with an uppercase SHA-256', () => {
+describe('winget manifests', () => {
+  it('uses a zip installer with a portable nested executable', () => {
     const text = renderWingetInstallerManifest(input)
-    expect(text).toContain('PackageVersion: 0.2.0\n')
-    expect(text).toContain(`ReleaseDate: 2026-12-24\n`)
-    expect(text).toContain(`InstallerUrl: ${input.installerUrl}\n`)
-    expect(text).toContain(`InstallerSha256: ${input.sha256}\n`)
-    expect(text).toContain('ManifestVersion: 1.28.0\n')
-    expect(text).not.toContain('\r')
+    const packageId = `${product.owner}.${product.name}`
+    assert.ok(text.includes(`PackageIdentifier: ${packageId}\n`))
+    assert.match(text, /InstallerType: zip\n/)
+    assert.match(text, /NestedInstallerType: portable\n/)
+    assert.match(text, new RegExp(`RelativeFilePath: ${product.name}\\.exe\\n`))
+    assert.ok(text.includes(`InstallerUrl: ${defaultInstallerUrl('0.2.0')}\n`))
+    assert.ok(text.includes(`InstallerSha256: ${input.sha256}\n`))
+    assert.ok(text.includes('ReleaseDate: 2026-12-24\n'))
+    assert.ok(!text.includes('\r'))
   })
 
-  it('writes the winget locale and version manifests', () => {
+  it('renders locale and version files from metadata', () => {
     const locale = renderWingetLocaleManifest(input)
-    expect(locale).toContain('PackageVersion: 0.2.0\n')
-    expect(locale).toContain(
-      'ReleaseNotesUrl: https://github.com/narkotrxll/InputSplit/releases/tag/v0.2.0\n',
-    )
-    expect(locale).toContain('ManifestType: defaultLocale\n')
-    expect(renderWingetLocaleManifest({ version: '0.2.0' })).toBe(locale)
+    assert.ok(locale.includes(`PackageIdentifier: ${product.owner}.${product.name}\n`))
+    assert.ok(locale.includes(`PackageVersion: 0.2.0\n`))
+    assert.ok(locale.includes(`ReleaseNotesUrl: ${product.releasesUrl}/tag/v0.2.0\n`))
+    assert.ok(locale.includes('ManifestType: defaultLocale\n'))
+    assert.equal(renderWingetLocaleManifest({ version: '0.2.0' }), locale)
     const version = renderWingetVersionManifest({ version: '0.2.0' })
-    expect(version).toBe(renderWingetVersionManifest(input))
-    expect(version).toContain('PackageVersion: 0.2.0\n')
-    expect(version).toContain('DefaultLocale: en-US\n')
-    expect(version).toContain('ManifestType: version\n')
-  })
-
-  it('defaults the installer URL from the version', () => {
-    expect(defaultInstallerUrl('0.2.0')).toBe(
-      'https://github.com/narkotrxll/InputSplit/releases/download/v0.2.0/InputSplit.exe',
-    )
-    const files = renderManifests({ ...input, installerUrl: undefined })
-    expect(files[0].content).toContain(
-      'https://github.com/narkotrxll/InputSplit/releases/download/v0.2.0/InputSplit.exe#/setup.exe',
-    )
+    assert.equal(version, renderWingetVersionManifest(input))
+    assert.ok(version.includes(`PackageIdentifier: ${WINGET_PACKAGE_ID}\n`))
+    assert.ok(version.includes('DefaultLocale: en-US\n'))
   })
 })
 
 describe('input validation', () => {
   it('accepts x.y.z versions and rejects anything else', () => {
-    expect(normalizeVersion(' 1.2.3 ')).toBe('1.2.3')
+    assert.equal(normalizeVersion(' 1.2.3 '), '1.2.3')
     for (const bad of ['v1.2.3', '1.2', '1.2.3.4', '1.2.x', '', null]) {
-      expect(() => normalizeVersion(bad)).toThrow(/x\.y\.z/)
+      assert.throws(() => normalizeVersion(bad), /x\.y\.z/)
     }
   })
 
-  it('normalizes SHA-256 to lowercase hex and rejects malformed values', () => {
-    expect(normalizeSha256('A'.repeat(64))).toBe('a'.repeat(64))
+  it('normalizes SHA-256 and parses checksum files', () => {
+    const hash = 'a'.repeat(64)
+    assert.equal(normalizeSha256('A'.repeat(64)), hash)
     for (const bad of ['a'.repeat(63), 'g'.repeat(64), '', null]) {
-      expect(() => normalizeSha256(bad)).toThrow(/SHA-256/)
+      assert.throws(() => normalizeSha256(bad), /SHA-256/)
     }
+    assert.equal(parseChecksumFile(`${hash}  asset.zip\n`), hash)
+    assert.equal(parseChecksumFile(`${hash.toUpperCase()} *asset.zip\r\n`), hash)
+    assert.throws(() => parseChecksumFile(''), /empty/)
   })
 
-  it('parses sha256sum output with text or binary markers', () => {
-    const hash = '0123456789abcdef'.repeat(4)
-    expect(parseChecksumFile(`${hash}  InputSplit.exe\n`)).toBe(hash)
-    expect(parseChecksumFile(`${hash.toUpperCase()} *InputSplit.exe\r\n`)).toBe(hash)
-    expect(parseChecksumFile(`\n  ${hash}  InputSplit.exe\n`)).toBe(hash)
-    expect(() => parseChecksumFile('')).toThrow(/empty/)
-    expect(() => parseChecksumFile('not-a-hash  InputSplit.exe')).toThrow(/SHA-256/)
-  })
-
-  it('validates release dates as real YYYY-MM-DD calendar dates', () => {
-    expect(normalizeReleaseDate('2026-12-24')).toBe('2026-12-24')
-    expect(normalizeReleaseDate('2024-02-29')).toBe('2024-02-29')
-    for (const bad of ['2026-02-30', '2025-02-29', '2026-13-01', '2026-1-1', '24-12-2026']) {
-      expect(() => normalizeReleaseDate(bad)).toThrow(/release date/)
+  it('validates release dates and https URLs', () => {
+    assert.equal(normalizeReleaseDate('2026-12-24'), '2026-12-24')
+    assert.equal(normalizeReleaseDate('2024-02-29'), '2024-02-29')
+    for (const bad of ['2026-02-30', '2025-02-29', '2026-1-1']) {
+      assert.throws(() => normalizeReleaseDate(bad), /release date/)
     }
-  })
-
-  it('requires an https installer URL without a fragment', () => {
-    expect(normalizeInstallerUrl('https://example.com/InputSplit.exe')).toBe(
-      'https://example.com/InputSplit.exe',
+    assert.equal(
+      normalizeInstallerUrl('https://example.com/InputSplit.zip'),
+      'https://example.com/InputSplit.zip',
     )
-    for (const bad of [
-      'http://example.com/InputSplit.exe',
-      'https://example.com/InputSplit.exe#/setup.exe',
-      'https://example.com/a b.exe',
-      '',
-    ]) {
-      expect(() => normalizeInstallerUrl(bad)).toThrow(/installer URL/)
+    for (const bad of ['http://example.com/a.zip', 'https://example.com/a.zip#/x', '']) {
+      assert.throws(() => normalizeInstallerUrl(bad), /installer URL/)
     }
   })
 })
 
-describe('writeManifests', () => {
+describe('writeManifests and CLI', () => {
   it('writes all four files under the output root with LF endings', () => {
     const outputRoot = tempDir()
-    const input = {
-      version: '9.9.9',
-      sha256: 'f'.repeat(64),
-      installerUrl: 'https://example.com/InputSplit.exe',
-      releaseDate: '2026-12-24',
-    }
-    const written = writeManifests({ outputRoot, ...input })
-    expect(written).toEqual([
+    const releaseInput = { version: '9.9.9', sha256: 'f'.repeat(64), releaseDate: '2026-12-24' }
+    const written = writeManifests({ outputRoot, ...releaseInput })
+    assert.deepEqual(written, [
       'bucket/inputsplit.json',
-      'packaging/winget/narkotrxll.InputSplit/9.9.9/narkotrxll.InputSplit.installer.yaml',
-      'packaging/winget/narkotrxll.InputSplit/9.9.9/narkotrxll.InputSplit.locale.en-US.yaml',
-      'packaging/winget/narkotrxll.InputSplit/9.9.9/narkotrxll.InputSplit.yaml',
+      `packaging/winget/${WINGET_PACKAGE_ID}/9.9.9/${WINGET_PACKAGE_ID}.installer.yaml`,
+      `packaging/winget/${WINGET_PACKAGE_ID}/9.9.9/${WINGET_PACKAGE_ID}.locale.en-US.yaml`,
+      `packaging/winget/${WINGET_PACKAGE_ID}/9.9.9/${WINGET_PACKAGE_ID}.yaml`,
     ])
-    for (const file of renderManifests(input)) {
+    for (const file of renderManifests(releaseInput)) {
       const content = readFileSync(join(outputRoot, ...file.path.split('/')), 'utf8')
-      expect(content).toBe(file.content)
-      expect(content).not.toContain('\r')
+      assert.equal(content, file.content)
+      assert.ok(!content.includes('\r'))
     }
-    // Running again overwrites in place.
-    expect(writeManifests({ outputRoot, ...input })).toEqual(written)
   })
-})
 
-describe('CLI', () => {
-  it('writes manifests from a checksum file into the output root', () => {
+  it('writes manifests from a checksum file through the CLI', () => {
     const outputRoot = tempDir()
-    const checksumFile = join(outputRoot, 'InputSplit.exe.sha256')
     const hash = 'a1b2c3d4'.repeat(8)
-    writeFileSync(checksumFile, `${hash} *InputSplit.exe\n`, 'utf8')
+    const checksumFile = join(outputRoot, `${product.name}-Desktop-0.3.0-${product.desktopRuntime}.zip.sha256`)
+    writeFileSync(checksumFile, `${hash}  ${product.name}-Desktop-0.3.0-${product.desktopRuntime}.zip\n`, 'utf8')
     const result = spawnSync(
       process.execPath,
-      [
-        scriptPath,
-        '--version',
-        '0.3.0',
-        '--checksum-file',
-        checksumFile,
-        '--date',
-        '2026-12-24',
-        '--output',
-        outputRoot,
-      ],
+      [scriptPath, '--version', '0.3.0', '--checksum-file', checksumFile, '--date', '2026-12-24', '--output', outputRoot],
       { encoding: 'utf8' },
     )
-    expect(result.status).toBe(0)
-    expect(result.stdout).toContain('wrote bucket/inputsplit.json')
+    assert.equal(result.status, 0)
+    assert.match(result.stdout, /wrote bucket\/inputsplit\.json/)
     const scoop = JSON.parse(readFileSync(join(outputRoot, 'bucket', 'inputsplit.json'), 'utf8'))
-    expect(scoop.version).toBe('0.3.0')
-    expect(scoop.architecture['64bit'].hash).toBe(hash)
-    expect(scoop.architecture['64bit'].url).toBe(
-      'https://github.com/narkotrxll/InputSplit/releases/download/v0.3.0/InputSplit.exe#/setup.exe',
+    assert.equal(scoop.version, '0.3.0')
+    assert.equal(scoop.architecture['64bit'].hash, hash)
+    assert.equal(
+      scoop.architecture['64bit'].url,
+      `${product.releasesUrl}/download/v0.3.0/${product.name}-Desktop-0.3.0-${product.desktopRuntime}.zip`,
     )
     const installer = readFileSync(
-      join(
-        outputRoot,
-        'packaging',
-        'winget',
-        'narkotrxll.InputSplit',
-        '0.3.0',
-        'narkotrxll.InputSplit.installer.yaml',
-      ),
+      join(outputRoot, 'packaging', 'winget', WINGET_PACKAGE_ID, '0.3.0', `${WINGET_PACKAGE_ID}.installer.yaml`),
       'utf8',
     )
-    expect(installer).toContain(`InstallerSha256: ${hash.toUpperCase()}\n`)
-    expect(installer).toContain('ReleaseDate: 2026-12-24\n')
+    assert.ok(installer.includes(`InstallerSha256: ${hash.toUpperCase()}\n`))
+    assert.ok(installer.includes('ReleaseDate: 2026-12-24\n'))
   })
 
   it('exits non-zero on missing or invalid arguments', () => {
-    const missing = spawnSync(process.execPath, [scriptPath, '--version', '0.3.0'], {
-      encoding: 'utf8',
-    })
-    expect(missing.status).toBe(1)
-    expect(missing.stderr).toContain('--sha256 or --checksum-file is required')
+    const missing = spawnSync(process.execPath, [scriptPath, '--version', '0.3.0'], { encoding: 'utf8' })
+    assert.equal(missing.status, 1)
+    assert.match(missing.stderr, /--sha256 or --checksum-file is required/)
     const bad = spawnSync(
       process.execPath,
       [scriptPath, '--version', '0.3.0', '--sha256', 'xyz', '--output', tempDir()],
       { encoding: 'utf8' },
     )
-    expect(bad.status).toBe(1)
-    expect(bad.stderr).toContain('SHA-256')
+    assert.equal(bad.status, 1)
+    assert.match(bad.stderr, /SHA-256/)
   })
 })

@@ -1,15 +1,64 @@
 <Project>
   <PropertyGroup>
+    <!-- Product identity and version come from the repository root product.json. -->
+    <_ProductJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\product.json'))</_ProductJson>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <ProductId>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"id"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductId>
+    <Product>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"name"\s*:\s*"([^"]+)"').Groups[1].Value)</Product>
+    <Description>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"description"\s*:\s*"([^"]+)"').Groups[1].Value)</Description>
+    <Authors>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"author"\s*:\s*"([^"]+)"').Groups[1].Value)</Authors>
+    <Company>$(Authors)</Company>
+    <Copyright>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"copyright"\s*:\s*"([^"]+)"').Groups[1].Value)</Copyright>
+    <ProductRepository>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"repository"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductRepository>
+    <ProductDonateUrl>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"donateUrl"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductDonateUrl>
+    <ProductLicense>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"license"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductLicense>
+    <ProductEmergencyHotkey>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"defaultEmergencyHotkey"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductEmergencyHotkey>
+    <ProductInstallDirName>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"installDirName"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductInstallDirName>
+    <ProductUninstallGuid>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"uninstallGuid"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductUninstallGuid>
+    <ProductRuntime>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"runtime"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductRuntime>
+    <ProductHelperExe>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"helperExe"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductHelperExe>
+    <ProductPadExe>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"padExe"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductPadExe>
+    <ProductHookDll64>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"hookDll64"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductHookDll64>
+    <ProductHookDll32>$([System.Text.RegularExpressions.Regex]::Match($(_ProductJson), '"hookDll32"\s*:\s*"([^"]+)"').Groups[1].Value)</ProductHookDll32>
+    <ProductRepositoryUrl>https://github.com/$(ProductRepository)</ProductRepositoryUrl>
+    <ProductIssuesUrl>$(ProductRepositoryUrl)/issues</ProductIssuesUrl>
+    <ProductLicenseUrl>$(ProductRepositoryUrl)/blob/main/LICENSE</ProductLicenseUrl>
+    <ProductDocsUrl>$(ProductRepositoryUrl)/tree/main/docs</ProductDocsUrl>
+    <ProductReleasesUrl>$(ProductRepositoryUrl)/releases</ProductReleasesUrl>
+    <ProductLatestReleaseUrl>$(ProductReleasesUrl)/latest</ProductLatestReleaseUrl>
+    <ProductReleasesApiUrl>https://api.github.com/repos/$(ProductRepository)/releases/latest</ProductReleasesApiUrl>
+    <_ProductOwner>$([System.Text.RegularExpressions.Regex]::Match($(ProductRepository), '^([^/]+)/').Groups[1].Value)</_ProductOwner>
+    <_ProductOwnerLower>$([System.String]::Copy($(_ProductOwner)).ToLowerInvariant())</_ProductOwnerLower>
+    <_ProductIdLower>$([System.String]::Copy($(ProductId)).ToLowerInvariant())</_ProductIdLower>
+    <ProductAppUserModelId>io.github.$(_ProductOwnerLower).$(_ProductIdLower)</ProductAppUserModelId>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>0.1.0</Version>
-    <Authors>narkotrxll</Authors>
-    <Product>InputSplit</Product>
-    <Copyright>MIT</Copyright>
     <NeutralLanguage>en</NeutralLanguage>
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ProductId" Value="$(ProductId)" />
+    <AssemblyMetadata Include="ProductRepository" Value="$(ProductRepository)" />
+    <AssemblyMetadata Include="ProductRepositoryUrl" Value="$(ProductRepositoryUrl)" />
+    <AssemblyMetadata Include="ProductIssuesUrl" Value="$(ProductIssuesUrl)" />
+    <AssemblyMetadata Include="ProductLicenseUrl" Value="$(ProductLicenseUrl)" />
+    <AssemblyMetadata Include="ProductDocsUrl" Value="$(ProductDocsUrl)" />
+    <AssemblyMetadata Include="ProductReleasesUrl" Value="$(ProductReleasesUrl)" />
+    <AssemblyMetadata Include="ProductLatestReleaseUrl" Value="$(ProductLatestReleaseUrl)" />
+    <AssemblyMetadata Include="ProductReleasesApiUrl" Value="$(ProductReleasesApiUrl)" />
+    <AssemblyMetadata Include="ProductDonateUrl" Value="$(ProductDonateUrl)" />
+    <AssemblyMetadata Include="ProductLicense" Value="$(ProductLicense)" />
+    <AssemblyMetadata Include="ProductAppUserModelId" Value="$(ProductAppUserModelId)" />
+    <AssemblyMetadata Include="ProductEmergencyHotkey" Value="$(ProductEmergencyHotkey)" />
+    <AssemblyMetadata Include="ProductInstallDirName" Value="$(ProductInstallDirName)" />
+    <AssemblyMetadata Include="ProductUninstallGuid" Value="$(ProductUninstallGuid)" />
+    <AssemblyMetadata Include="ProductRuntime" Value="$(ProductRuntime)" />
+    <AssemblyMetadata Include="ProductHelperExe" Value="$(ProductHelperExe)" />
+    <AssemblyMetadata Include="ProductPadExe" Value="$(ProductPadExe)" />
+    <AssemblyMetadata Include="ProductHookDll64" Value="$(ProductHookDll64)" />
+    <AssemblyMetadata Include="ProductHookDll32" Value="$(ProductHookDll32)" />
+  </ItemGroup>
 </Project>

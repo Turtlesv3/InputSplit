@@ -10,23 +10,15 @@ permissions:
   contents: read
 
 jobs:
-  web:
-    name: Lint, typecheck, test, build (Linux)
+  scripts:
+    name: Node tooling tests (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - run: node --test scripts/*.test.mjs
 
   native-mingw:
     name: Native compile check (MinGW cross-compile)
@@ -42,57 +34,59 @@ jobs:
           cmake --build native/build-mingw32 --parallel
 
   windows:
-    name: Windows build (MSVC native + installer)
+    name: Windows build (MSVC native + WPF package)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - name: Run Node script tests
+        run: node --test scripts/*.test.mjs
       - name: Build native layer (MSVC)
-        run: npm run build:native
+        run: node scripts/build-native.mjs
       - name: Run native protocol tests
         run: native/build/bin/inputsplit-native-tests.exe
       - name: Smoke test helper and hook on the probe
-        run: pwsh -NoProfile -File scripts/poc/smoke.ps1
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '9.0.x'
-      - name: Build desktop shell (WPF)
-        run: dotnet build desktop/InputSplit.sln -c Release --nologo
-      - name: Smoke test desktop shell against the native helper
-        env:
-          INPUTSPLIT_HELPER_PATH: ${{ github.workspace }}/resources/native/inputsplit-helper.exe
-        run: dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release --no-build --nologo
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/poc/smoke.ps1
+      - name: Build and package desktop shell (WPF)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -SelfContained -SkipTests -Package
       - name: Run desktop shell tests
-        if: ${{ hashFiles('desktop/src/InputSplit.Tests/InputSplit.Tests.csproj') != '' }}
-        run: dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release --nologo
-      - name: Build app
-        run: npm run build
-      - name: Collect licenses
-        run: npm run licenses
-      - name: Package installer
-        run: npx electron-builder --win --x64 --publish never
+        run: dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release --no-build --nologo --disable-build-servers
+      - name: Smoke test desktop shell against the native helper
+        shell: pwsh
+        run: |
+          $product = Get-Content -LiteralPath product.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $env:INPUTSPLIT_HELPER_PATH = Join-Path (Get-Location) "resources/native/$($product.helperExe)"
+          dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release --no-build --nologo --disable-build-servers
+      - name: Stage native binaries (for the Phase 1 experiments)
+        shell: pwsh
+        run: |
+          $product = Get-Content -LiteralPath product.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $out = Join-Path (Get-Location) 'artifacts/native'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item "native/build/bin/$($product.helperExe)" $out
+          Copy-Item "native/build/bin/$($product.padExe)" $out
+          Copy-Item "native/build/bin/$($product.hookDll64)" $out
+          Copy-Item "native/build32/bin/$($product.hookDll32)" $out
+          Copy-Item 'native/build/bin/InputSplitProbe.exe' $out
+          Copy-Item 'native/build32/bin/InputSplitProbe32.exe' $out
+          Copy-Item 'native/build/bin/inputsplit-native-tests.exe' $out
+          Copy-Item 'scripts/poc/isolate.ps1' $out
+          Copy-Item 'scripts/poc/smoke.ps1' $out
+          Copy-Item 'docs/TESTING.md' $out
       - name: Upload native binaries (for the Phase 1 experiments)
         uses: actions/upload-artifact@v4
         with:
           name: inputsplit-native
-          path: |
-            native/build/bin/inputsplit-helper.exe
-            native/build/bin/inputsplit-pad.exe
-            native/build/bin/InputSplitHook64.dll
-            native/build/bin/InputSplitProbe.exe
-            native/build/bin/inputsplit-native-tests.exe
-            native/build32/bin/InputSplitHook32.dll
-            native/build32/bin/InputSplitProbe32.exe
-            scripts/poc/isolate.ps1
-            scripts/poc/smoke.ps1
-            docs/TESTING.md
-      - name: Upload installer
+          path: artifacts/native
+      - name: Upload desktop package
         uses: actions/upload-artifact@v4
         with:
-          name: inputsplit-installer
-          path: dist/InputSplit.exe
+          name: inputsplit-desktop
+          path: |
+            artifacts/InputSplit-Desktop-*.zip
+            artifacts/InputSplit-Desktop-*.zip.sha256

@@ -1,0 +1,28 @@
+{
+  "name": "InputSplit",
+  "id": "inputsplit",
+  "version": "0.1.0",
+  "runtime": "win-x64",
+  "description": "Play on the TV with a controller while someone else keeps working on the same Windows PC.",
+  "author": "narkotrxll",
+  "repository": "narkotrxll/InputSplit",
+  "license": "MIT",
+  "defaultEmergencyHotkey": "Ctrl+Alt+Shift+Q",
+  "installDirName": "InputSplit-Desktop",
+  "uninstallGuid": "28759db0-9ceb-5f80-8350-72a7dec98576",
+  "copyright": "Copyright (c) 2026 narkotrxll",
+  "donateUrl": "https://donatello.to/Narkotroll",
+  "helperExe": "inputsplit-helper.exe",
+  "padExe": "inputsplit-pad.exe",
+  "hookDll64": "InputSplitHook64.dll",
+  "hookDll32": "InputSplitHook32.dll",
+  "nativeFiles": [
+    "inputsplit-helper.exe",
+    "inputsplit-pad.exe",
+    "InputSplitHook64.dll",
+    "InputSplitHook32.dll"
+  ]
+}
+
+
+

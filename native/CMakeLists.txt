@@ -2,7 +2,7 @@
 #
 #   InputSplitHook64.dll   injected into 64-bit games (hook/)
 #   InputSplitHook32.dll   injected into 32-bit games (hook/, built by the 32-bit configuration)
-#   inputsplit-helper.exe  control process started by the Electron app (helper/, 64-bit only)
+#   inputsplit-helper.exe  control process started by the desktop app (helper/, 64-bit only)
 #   InputSplitProbe.exe    test "game" used to measure isolation (probe/; InputSplitProbe32.exe)
 #
 # Windows (MSVC):  cmake -S native -B native/build -A x64 && cmake --build native/build --config Release
@@ -28,10 +28,20 @@ else()
   set(INPUTSPLIT_BITS 32)
 endif()
 
-# Version from package.json so the UI, helper and DLL always agree.
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../package.json" INPUTSPLIT_PACKAGE_JSON)
-string(JSON INPUTSPLIT_VERSION GET "${INPUTSPLIT_PACKAGE_JSON}" version)
+# Product identity, version, file names and hotkey from the repository product.json so
+# the UI, helper, hook DLLs and probe always agree.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../product.json" INPUTSPLIT_PRODUCT_JSON)
+string(JSON INPUTSPLIT_VERSION GET "${INPUTSPLIT_PRODUCT_JSON}" version)
+string(JSON INPUTSPLIT_NAME GET "${INPUTSPLIT_PRODUCT_JSON}" name)
+string(JSON INPUTSPLIT_HOTKEY GET "${INPUTSPLIT_PRODUCT_JSON}" defaultEmergencyHotkey)
+string(JSON INPUTSPLIT_HELPER_EXE GET "${INPUTSPLIT_PRODUCT_JSON}" helperExe)
+string(JSON INPUTSPLIT_PAD_EXE GET "${INPUTSPLIT_PRODUCT_JSON}" padExe)
+string(JSON INPUTSPLIT_HOOK_DLL64 GET "${INPUTSPLIT_PRODUCT_JSON}" hookDll64)
+string(JSON INPUTSPLIT_HOOK_DLL32 GET "${INPUTSPLIT_PRODUCT_JSON}" hookDll32)
+set(INPUTSPLIT_APP_EXE "${INPUTSPLIT_NAME}.exe")
 message(STATUS "InputSplit version ${INPUTSPLIT_VERSION}")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/common/product_config.h.in"
+               "${CMAKE_BINARY_DIR}/generated/product_config.h" @ONLY)
 
 # Static runtime: the DLL must not depend on a VC++ redistributable inside the game.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -56,6 +66,7 @@ function(inputsplit_common_options target)
   target_compile_definitions(${target} PRIVATE
     UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00
     INPUTSPLIT_VERSION="${INPUTSPLIT_VERSION}")
+  target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
   else()

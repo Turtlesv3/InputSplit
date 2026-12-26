@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "util.h"
+#include "../common/sddl.h"
 
 namespace inputsplit::helper {
 namespace {
@@ -34,7 +35,7 @@ class PipeSecurity {
       LPWSTR sidString = nullptr;
       auto* user = reinterpret_cast<TOKEN_USER*>(buffer.data());
       if (ConvertSidToStringSidW(user->User.Sid, &sidString)) {
-        std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;" + std::wstring(sidString) + L")";
+        std::wstring sddl = inputsplit::UserOnlySddl(sidString);
         LocalFree(sidString);
         ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1,
                                                              &descriptor_, nullptr);

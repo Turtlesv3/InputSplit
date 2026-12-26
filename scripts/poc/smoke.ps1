@@ -3,8 +3,8 @@
   Non-interactive smoke test for the native helper + hook DLL against InputSplitProbe.
 
 .DESCRIPTION
-  Starts InputSplitProbe.exe, drives inputsplit-helper.exe over stdin/stdout the same way
-  the Electron main process does, isolates the probe, checks that every feature reports
+  Starts InputSplitProbe.exe, drives the native helper over stdin/stdout the same way the
+  desktop app does, isolates the probe, checks that every feature reports
   active and the activation shield subclassed at least one window, stops isolation
   cleanly, and checks that the helper exits within five seconds when stdin closes.
 
@@ -26,7 +26,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-if (-not $Helper) { $Helper = Join-Path $repoRoot 'native\build\bin\inputsplit-helper.exe' }
+$product = Get-Content -LiteralPath (Join-Path $repoRoot 'product.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $Helper) { $Helper = Join-Path $repoRoot (Join-Path 'native\build\bin' $product.helperExe) }
 if (-not $Probe) { $Probe = Join-Path $repoRoot 'native\build\bin\InputSplitProbe.exe' }
 $helperPath = [System.IO.Path]::GetFullPath($Helper)
 $probePath = [System.IO.Path]::GetFullPath($Probe)
@@ -183,7 +184,7 @@ function Start-HelperAndCheck {
     throw "hello failed: $($hello.error.code) - $($hello.error.message)"
   }
   if (-not $hello.result.hookDllFound) {
-    throw "InputSplitHook64.dll was not found next to $helperPath"
+    throw "$($product.hookDll64) was not found next to $helperPath"
   }
   Write-Host ("Helper {0} ({1}), hook protocol {2}, pid {3}" -f `
     $hello.result.helperVersion, $hello.result.architecture, $hello.result.hookProtocolVersion, $ready.data.pid)

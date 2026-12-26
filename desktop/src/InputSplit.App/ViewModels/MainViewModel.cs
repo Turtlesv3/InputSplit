@@ -10,11 +10,6 @@ namespace InputSplit.App.ViewModels;
 
 public sealed class MainViewModel : ObservableObject
 {
-    public const string RepoUrl = "https://github.com/narkotrxll/InputSplit";
-    public const string IssuesUrl = "https://github.com/narkotrxll/InputSplit/issues";
-    public const string LicenseUrl = "https://github.com/narkotrxll/InputSplit/blob/main/LICENSE";
-    public const string DocsUrl = "https://github.com/narkotrxll/InputSplit/tree/main/docs";
-
     private readonly AppHost _host;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _toastTimer;
@@ -29,7 +24,7 @@ public sealed class MainViewModel : ObservableObject
 
     private string _sidebarStatusText = "Starting service…";
     private string _sidebarStatusTone = "info";
-    private string _sidebarEmergencyText = "Emergency stop: Ctrl+Alt+Shift+Q";
+    private string _sidebarEmergencyText = $"Emergency stop: {ProductInfo.EmergencyHotkey}";
     private string _headerStatusText = "Starting";
     private string _headerStatusTone = "neutral";
 
@@ -591,7 +586,7 @@ public sealed class MainViewModel : ObservableObject
             BackendStatus.Crashed => "danger",
             _ => "neutral",
         };
-        var hotkey = string.IsNullOrEmpty(backend.EmergencyHotkey) ? "Ctrl+Alt+Shift+Q" : backend.EmergencyHotkey;
+        var hotkey = string.IsNullOrEmpty(backend.EmergencyHotkey) ? ProductInfo.EmergencyHotkey : backend.EmergencyHotkey;
         SidebarEmergencyText = $"Emergency stop: {hotkey}";
 
         var liveGames = _host.Seats.All()

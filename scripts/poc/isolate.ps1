@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Phase 1 proof-of-concept driver: isolates one running process with the native helper,
-  without the Electron UI. Used for the experiments in docs/TESTING.md.
+  without the desktop UI. Used for the experiments in docs/TESTING.md.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\poc\isolate.ps1 -Target InputSplitProbe -Slot 0
@@ -9,12 +9,17 @@
 param(
   [string]$Target = "InputSplitProbe",      # process name without .exe
   [int]$Slot = 0,                            # XInput slot 0..3, or -1 for "do not lock"
-  [string]$Helper = "$PSScriptRoot\..\..\native\build\bin\inputsplit-helper.exe",
+  [string]$Helper = '',
   [switch]$KeepKeyboard,                     # do not block the keyboard
   [switch]$KeepMouse                         # do not block the mouse
 )
 $ErrorActionPreference = "Stop"
 
+$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+if (-not $Helper) {
+  $product = Get-Content -LiteralPath (Join-Path $repoRoot 'product.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  $Helper = Join-Path $repoRoot (Join-Path 'native\build\bin' $product.helperExe)
+}
 $helperPath = (Resolve-Path $Helper).Path
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $helperPath

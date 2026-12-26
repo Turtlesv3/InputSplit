@@ -7,13 +7,15 @@
 
 #include <cstdint>
 
+#include "../common/hook_protocol.h"
+
 namespace inputsplit::hook {
 
 enum class LogLevel : uint32_t { Debug = 0, Info = 1, Warn = 2, Error = 3 };
 
 struct LogEntry {
   LogLevel level;
-  char text[480];
+  char text[proto::kLogTextBytes];
 };
 
 void Log(LogLevel level, const char* format, ...);

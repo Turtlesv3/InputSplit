@@ -38,7 +38,7 @@ constexpr uint16_t kDefaultVirtualProduct = 0x02ea;
 
 constexpr uint8_t kNoBattery = 0xff;
 
-constexpr auto kHeartbeatTick = std::chrono::milliseconds(100);
+constexpr auto kHeartbeatTick = std::chrono::milliseconds(proto::kPadBridgeHeartbeatMs);
 constexpr int kScanEveryTicks = 20;  // rescan physical HID controllers every 2 s
 
 const char* BatteryTypeName(uint8_t type) {
@@ -129,8 +129,8 @@ std::mutex g_mutex;
 std::atomic<bool> g_enabled{false};
 std::thread g_scanner;
 std::vector<std::unique_ptr<Device>> g_devices;
-VirtualPad g_virtualPads[4];
-const void* g_slotOwner[4] = {};
+VirtualPad g_virtualPads[proto::kControllerSlots];
+const void* g_slotOwner[proto::kControllerSlots] = {};
 UniqueHandle g_section;
 proto::PadBridgeMemory* g_memory = nullptr;
 std::wstring g_reportedOpenFailure;
@@ -156,7 +156,7 @@ void RefreshHeartbeatLocked() {
 
 // Clears one shared-memory slot (keeps its seqlock sequence even for the hook).
 void ClearSlotLocked(int slot) {
-  if (g_memory == nullptr || slot < 0 || slot > 3) return;
+  if (g_memory == nullptr || slot < 0 || slot >= static_cast<int>(proto::kControllerSlots)) return;
   proto::BridgedPad& entry = g_memory->slots[slot];
   auto* sequence = reinterpret_cast<volatile LONG*>(&entry.sequence);
   InterlockedIncrement(sequence);
@@ -166,14 +166,14 @@ void ClearSlotLocked(int slot) {
 }
 
 bool SlotUsedLocked(int slot) {
-  if (slot < 0 || slot > 3) return false;
+  if (slot < 0 || slot >= static_cast<int>(proto::kControllerSlots)) return false;
   if (g_virtualPads[slot].present) return true;
   return std::any_of(g_devices.begin(), g_devices.end(),
                      [slot](const auto& device) { return device->slot == slot; });
 }
 
 void PublishPhysicalLocked(Device& device, const XINPUT_GAMEPAD* pad) {
-  if (g_memory == nullptr || device.slot < 0 || device.slot > 3) return;
+  if (g_memory == nullptr || device.slot < 0 || device.slot >= static_cast<int>(proto::kControllerSlots)) return;
   if (g_slotOwner[device.slot] != &device) return;
   proto::BridgedPad& entry = g_memory->slots[device.slot];
   const BatteryStatus battery = BatteryStatusFor(device);
@@ -220,7 +220,7 @@ Json PhysicalPadJsonLocked(const Device& device) {
   const BatteryStatus battery = BatteryStatusFor(device);
   bool connected = false;
   Json state = Json::object();
-  if (g_memory != nullptr && device.slot >= 0 && device.slot <= 3) {
+  if (g_memory != nullptr && device.slot >= 0 && device.slot < static_cast<int>(proto::kControllerSlots)) {
     const proto::BridgedPad& entry = g_memory->slots[device.slot];
     connected = entry.connected != 0;
     state = Json{{"buttons", entry.buttons},
@@ -290,7 +290,7 @@ Json VirtualPadJsonLocked(int slot) {
               {"rumble", rumble}};
 }
 
-constexpr ULONGLONG kBridgeStaleMs = 5000;
+constexpr ULONGLONG kBridgeStaleMs = proto::kPadBridgeStaleMs;
 
 std::wstring BridgeSectionName() {
   wchar_t overrideName[256] = {};
@@ -512,7 +512,7 @@ std::string ReportHeader(const uint8_t* data, DWORD bytes) {
 // Reads the latest rumble request for this device's slot. Caller holds g_mutex.
 bool TakeRumbleLocked(Device& device, uint32_t& lastSequence, uint16_t& left,
                       uint16_t& right) {
-  if (g_memory == nullptr || device.slot < 0 || device.slot > 3) return false;
+  if (g_memory == nullptr || device.slot < 0 || device.slot >= static_cast<int>(proto::kControllerSlots)) return false;
   if (g_slotOwner[device.slot] != &device) return false;
   const proto::BridgedPad& entry = g_memory->slots[device.slot];
   if (entry.rumbleSequence == lastSequence) return false;
@@ -615,7 +615,7 @@ void ReadLoop(Device* device) {
   bool released = false;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (device->slot >= 0 && device->slot <= 3 && g_slotOwner[device->slot] == device) {
+    if (device->slot >= 0 && device->slot < static_cast<int>(proto::kControllerSlots) && g_slotOwner[device->slot] == device) {
       g_slotOwner[device->slot] = nullptr;
       ClearSlotLocked(device->slot);
       released = true;
@@ -688,8 +688,8 @@ bool OpenDevice(Device& device) {
 
 void Scan() {
   // XInput slots first, without our lock (see SlotConnected).
-  bool realTaken[4];
-  for (int slot = 0; slot < 4; ++slot) {
+  bool realTaken[proto::kControllerSlots];
+  for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
     realTaken[slot] = ControllerMonitor::Instance().SlotConnected(slot);
   }
   std::vector<Found> found = FindControllers();
@@ -708,13 +708,13 @@ void Scan() {
       if (device.stop.load() || !present) {
         device.stop.store(true);
         const int slot = device.slot;
-        if (slot >= 0 && slot <= 3 && g_slotOwner[slot] == &device) {
+        if (slot >= 0 && slot < static_cast<int>(proto::kControllerSlots) && g_slotOwner[slot] == &device) {
           g_slotOwner[slot] = nullptr;
           ClearSlotLocked(slot);
         }
         if (device.stop.load() && present) stoppedPaths.push_back(device.path);
         logs.emplace_back("info", "Pad bridge: " + DeviceLabel(device.vendorId, device.productId) +
-                                      (slot >= 0 && slot <= 3
+                                      (slot >= 0 && slot < static_cast<int>(proto::kControllerSlots)
                                            ? " disconnected from XInput slot " + std::to_string(slot)
                                            : " disconnected"));
         removed.push_back(std::move(*it));
@@ -731,7 +731,7 @@ void Scan() {
     for (const auto& devicePtr : g_devices) {
       Device& device = *devicePtr;
       const int slot = device.slot;
-      if (slot < 0 || slot > 3 || !realTaken[slot]) continue;
+      if (slot < 0 || slot >= static_cast<int>(proto::kControllerSlots) || !realTaken[slot]) continue;
       if (g_slotOwner[slot] == &device) {
         g_slotOwner[slot] = nullptr;
         ClearSlotLocked(slot);
@@ -743,7 +743,7 @@ void Scan() {
       Device& device = *devicePtr;
       if (device.slot >= 0) continue;
       int target = -1;
-      for (int s = 0; s < 4 && target < 0; ++s) {
+      for (int s = 0; s < static_cast<int>(proto::kControllerSlots) && target < 0; ++s) {
         if (!realTaken[s] && !g_virtualPads[s].present && g_slotOwner[s] == nullptr) target = s;
       }
       if (target < 0) continue;
@@ -754,13 +754,13 @@ void Scan() {
       logs.emplace_back("info", "Pad bridge: " + DeviceLabel(device.vendorId, device.productId) +
                                     " now bridged to XInput slot " + std::to_string(target));
     }
-    bool taken[4];
-    for (int slot = 0; slot < 4; ++slot) {
+    bool taken[proto::kControllerSlots];
+    for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
       taken[slot] =
           realTaken[slot] || g_virtualPads[slot].present || g_slotOwner[slot] != nullptr;
     }
     for (const auto& device : g_devices) {
-      if (device->slot >= 0 && device->slot < 4) taken[device->slot] = true;
+      if (device->slot >= 0 && device->slot < static_cast<int>(proto::kControllerSlots)) taken[device->slot] = true;
     }
     for (const Found& f : found) {
       bool known = std::any_of(g_devices.begin(), g_devices.end(),
@@ -770,7 +770,7 @@ void Scan() {
                                      [&](const std::wstring& path) { return path == f.path; });
       if (coolingDown) continue;
       int slot = -1;
-      for (int s = 0; s < 4 && slot < 0; ++s) {
+      for (int s = 0; s < static_cast<int>(proto::kControllerSlots) && slot < 0; ++s) {
         if (!taken[s]) slot = s;
       }
       if (slot < 0) break;  // every XInput slot is in use
@@ -827,7 +827,7 @@ bool ExpireVirtualPads() {
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_enabled || g_memory == nullptr) return false;
-    for (int slot = 0; slot < 4; ++slot) {
+    for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
       VirtualPad& pad = g_virtualPads[slot];
       if (!pad.present || pad.ownerPid == GetCurrentProcessId() || !pad.ownerHandle.valid()) {
         continue;
@@ -1001,8 +1001,8 @@ bool ApplyTouchpadParams(const Json& params, TouchpadState& state) {
 
 int ReadSlotParam(const Json& params) {
   int64_t value = 0;
-  if (!ReadInteger(params, "slot", value) || value < 0 || value > 3) {
-    throw HelperError{"invalidParams", "'slot' must be 0, 1, 2 or 3."};
+  if (!ReadInteger(params, "slot", value) || value < 0 || value >= static_cast<int>(proto::kControllerSlots)) {
+    throw HelperError{"invalidParams", "'slot' must be 0.." + std::to_string(proto::kControllerSlots - 1) + "."};
   }
   return static_cast<int>(value);
 }
@@ -1054,7 +1054,7 @@ bool PadBridge::enabled() const { return g_enabled.load(); }
 bool PadBridge::HasAny() {
   std::lock_guard<std::mutex> lock(g_mutex);
   if (g_memory == nullptr) return false;
-  for (int slot = 0; slot < 4; ++slot) {
+  for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
     if (g_slotOwner[slot] != nullptr && g_memory->slots[slot].connected != 0) return true;
   }
   return false;
@@ -1083,7 +1083,7 @@ void PadBridge::SetEnabled(bool enabled) {
   std::vector<std::unique_ptr<Device>> devices;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    for (int slot = 0; slot < 4; ++slot) {
+    for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
       ClearSlotLocked(slot);
       g_slotOwner[slot] = nullptr;
     }
@@ -1123,7 +1123,7 @@ Json PadBridge::List() {
   std::lock_guard<std::mutex> lock(g_mutex);
   Json list = Json::array();
   if (g_memory == nullptr) return list;
-  for (int slot = 0; slot < 4; ++slot) {
+  for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
     if (g_virtualPads[slot].present) {
       list.push_back(VirtualPadJsonLocked(slot));
       continue;
@@ -1142,7 +1142,7 @@ Json PadBridge::List() {
 bool PadBridge::DescribeSlot(int slot, PadSlotDescription& out) {
   out = PadSlotDescription{};
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (g_memory == nullptr || slot < 0 || slot > 3) return false;
+  if (g_memory == nullptr || slot < 0 || slot >= static_cast<int>(proto::kControllerSlots)) return false;
   const proto::BridgedPad& entry = g_memory->slots[slot];
   if (g_virtualPads[slot].present) {
     const VirtualPad& pad = g_virtualPads[slot];
@@ -1180,7 +1180,7 @@ bool PadBridge::DescribeSlot(int slot, PadSlotDescription& out) {
 
 bool PadBridge::Read(int slot, XINPUT_STATE& state) {
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (g_memory == nullptr || slot < 0 || slot > 3 || g_slotOwner[slot] == nullptr) return false;
+  if (g_memory == nullptr || slot < 0 || slot >= static_cast<int>(proto::kControllerSlots) || g_slotOwner[slot] == nullptr) return false;
   const proto::BridgedPad& entry = g_memory->slots[slot];
   if (entry.connected == 0) return false;
   state.dwPacketNumber = entry.packet;
@@ -1197,7 +1197,7 @@ bool PadBridge::Read(int slot, XINPUT_STATE& state) {
 bool PadBridge::ReadTouchpad(int slot, TouchpadState& out) {
   out = TouchpadState{};
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (g_memory == nullptr || slot < 0 || slot > 3 || g_slotOwner[slot] == nullptr) return false;
+  if (g_memory == nullptr || slot < 0 || slot >= static_cast<int>(proto::kControllerSlots) || g_slotOwner[slot] == nullptr) return false;
   if (g_memory->slots[slot].connected == 0) return false;
   if (g_virtualPads[slot].present) {
     out = g_virtualPads[slot].touchpad;
@@ -1213,7 +1213,7 @@ bool PadBridge::ReadTouchpad(int slot, TouchpadState& out) {
 
 bool PadBridge::Rumble(int slot, uint16_t left, uint16_t right) {
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (g_memory == nullptr || slot < 0 || slot > 3 || g_slotOwner[slot] == nullptr) {
+  if (g_memory == nullptr || slot < 0 || slot >= static_cast<int>(proto::kControllerSlots) || g_slotOwner[slot] == nullptr) {
     return false;
   }
   proto::BridgedPad& entry = g_memory->slots[slot];
@@ -1255,8 +1255,8 @@ Json PadBridge::CreateVirtualPad(const Json& params, const PadCaller& caller) {
   ApplyTouchpadParams(params, touchpad);
   int requestedSlot = -1;
   if (ReadInteger(params, "slot", number)) {
-    if (number < 0 || number > 3) {
-      throw HelperError{"invalidParams", "'slot' must be 0, 1, 2 or 3."};
+    if (number < 0 || number >= static_cast<int>(proto::kControllerSlots)) {
+      throw HelperError{"invalidParams", "'slot' must be 0.." + std::to_string(proto::kControllerSlots - 1) + "."};
     }
     requestedSlot = static_cast<int>(number);
   }
@@ -1273,8 +1273,8 @@ Json PadBridge::CreateVirtualPad(const Json& params, const PadCaller& caller) {
   }
   UniqueHandle ownerHandle(OpenOwner(ownerPid, !caller.fromControlPipe));
 
-  bool realTaken[4];
-  for (int slot = 0; slot < 4; ++slot) {
+  bool realTaken[proto::kControllerSlots];
+  for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
     realTaken[slot] = ControllerMonitor::Instance().SlotConnected(slot);
   }
   Json result;
@@ -1290,7 +1290,7 @@ Json PadBridge::CreateVirtualPad(const Json& params, const PadCaller& caller) {
       }
       slot = requestedSlot;
     } else {
-      for (int candidate = 0; candidate < 4 && slot < 0; ++candidate) {
+      for (int candidate = 0; candidate < static_cast<int>(proto::kControllerSlots) && slot < 0; ++candidate) {
         if (!realTaken[candidate] && !SlotUsedLocked(candidate)) slot = candidate;
       }
     }
@@ -1449,7 +1449,7 @@ Json PadBridge::ListVirtualPads() {
   std::lock_guard<std::mutex> lock(g_mutex);
   Json pads = Json::array();
   if (g_memory != nullptr) {
-    for (int slot = 0; slot < 4; ++slot) {
+    for (int slot = 0; slot < static_cast<int>(proto::kControllerSlots); ++slot) {
       if (g_virtualPads[slot].present) pads.push_back(VirtualPadJsonLocked(slot));
     }
   }

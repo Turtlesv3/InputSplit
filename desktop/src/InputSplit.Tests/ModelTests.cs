@@ -635,7 +635,7 @@ internal static class ModelTests
         t.Check(NativePaths.AppVersion.Length > 0, "AppVersion non-empty");
         t.Check(System.Text.RegularExpressions.Regex.IsMatch(NativePaths.AppVersion, @"^\d+\.\d+\.\d+"),
             $"AppVersion has major.minor.patch ({NativePaths.AppVersion})");
-        t.Check(NativePaths.AppDataDirectory.EndsWith("inputsplit", StringComparison.OrdinalIgnoreCase), "AppDataDirectory ends with inputsplit");
+        t.Check(NativePaths.AppDataDirectory.EndsWith(ProductInfo.Id, StringComparison.OrdinalIgnoreCase), $"AppDataDirectory ends with {ProductInfo.Id}");
         t.Check(NativePaths.SettingsPath.EndsWith("settings.json", StringComparison.OrdinalIgnoreCase), "SettingsPath name");
         t.Check(NativePaths.ProfilesPath.EndsWith("profiles.json", StringComparison.OrdinalIgnoreCase), "ProfilesPath name");
         t.Check(NativePaths.PlaytimePath.EndsWith("playtime.json", StringComparison.OrdinalIgnoreCase), "PlaytimePath name");

@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -73,6 +74,15 @@ public partial class App : Application
             Shutdown(0);
             return;
         }
+        if (exitArg)
+        {
+            // --exit only asks a running instance to stop; with none running there is nothing to do.
+            _instanceMutex.ReleaseMutex();
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+            Shutdown(0);
+            return;
+        }
 
         // The events live as long as the mutex owner; thread-pool waits forward requests to the UI thread.
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
@@ -110,6 +120,8 @@ public partial class App : Application
         _helper = new HelperClient(NativePaths.FindHelperExecutable(), _log);
         _seats = new SeatCoordinator(_helper, _log);
         _host = new AppHost(_log, _settingsStore, _helper, _seats);
+        _host.ApplyUpdateHandler = ApplyUpdateAsync;
+        _host.Updates.Found += OnUpdateFound;
         _overlay = new OverlayService(_helper, _seats, new OverlayWindows(), _log);
         _notices = new NoticeWindows();
         _gameBar = new GameBarGuard(
@@ -426,6 +438,45 @@ public partial class App : Application
         return false;
     }
 
+    // ----- updates ---------------------------------------------------------------------
+
+    private string? _pendingUpdateScript;
+
+    private Task ApplyUpdateAsync(string packagePath, string version)
+    {
+        // Re-verify right before staging: the file may have changed after the check.
+        var digest = _host?.Updates.ReadyInstallerDigest;
+        if (digest is null || !UpdateInstaller.VerifyDigest(packagePath, digest))
+            throw new InvalidOperationException("The downloaded update failed its checksum.");
+        PreparePendingUpdate(packagePath, version);
+        Dispatcher.BeginInvoke(RequestExit);
+        return Task.CompletedTask;
+    }
+
+    private void PreparePendingUpdate(string packagePath, string version)
+    {
+        if (_pendingUpdateScript is not null) return;
+        var staging = UpdateInstaller.Extract(packagePath, version);
+        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, ProductInfo.AppExeName);
+        var installDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        _pendingUpdateScript = UpdateInstaller.WriteApplyScript(staging, installDirectory, exe, Environment.ProcessId);
+        _log?.Info($"Update {version} staged; it installs when InputSplit exits");
+    }
+
+    private void OnUpdateFound(UpdateFound found)
+    {
+        if (_host is null || !_host.Settings.Notifications) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (found.Ready)
+                _tray?.ShowBalloon($"InputSplit {found.Version} is ready",
+                    "It installs when you restart InputSplit. Open Settings to restart now.");
+            else
+                _tray?.ShowBalloon($"InputSplit {found.Version} is available",
+                    "Open InputSplit to see the update.");
+        });
+    }
+
     public void RequestExit()
     {
         if (_exiting) return;
@@ -489,6 +540,24 @@ public partial class App : Application
                     _log?.Warn($"Helper stop on exit: {ex.Message}");
                 }
             }
+            if (_pendingUpdateScript is null && _host is not null)
+            {
+                var package = _host.Updates.ReadyInstallerPath;
+                var digest = _host.Updates.ReadyInstallerDigest;
+                var version = _host.Updates.State.LatestVersion;
+                if (package is not null && digest is not null && version is not null &&
+                    UpdateInstaller.VerifyDigest(package, digest))
+                {
+                    try
+                    {
+                        PreparePendingUpdate(package, version);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log?.Warn($"Could not stage the update: {ex.Message}");
+                    }
+                }
+            }
         }
         finally
         {
@@ -498,6 +567,24 @@ public partial class App : Application
                 _notices = null;
                 _tray?.Dispose();
                 _tray = null;
+                if (_pendingUpdateScript is string script)
+                {
+                    _pendingUpdateScript = null;
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(
+                            "powershell.exe",
+                            $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"")
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        _log?.Warn($"Could not start the update script: {ex.Message}");
+                    }
+                }
                 _log?.Close();
                 Shutdown(0);
             });

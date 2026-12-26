@@ -1,30 +1,24 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.30",
   "description": "Play on the TV with a controller while someone else keeps working on the same Windows PC.",
   "homepage": "https://github.com/narkotrxll/InputSplit",
   "license": "MIT",
-  "notes": "InputSplit updates itself; you can turn that off in Settings > Updates.",
+  "notes": "Installed copies update themselves from Settings > Updates; you can turn that off there.",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/narkotrxll/InputSplit/releases/download/v0.1.10/InputSplit.exe#/setup.exe",
-      "hash": "699c78d8b2d80322a13359d9760134f2b5f03170426a2addd0118967ffcd2ab3"
+      "url": "https://github.com/Turtlesv3/InputSplit/releases/download/v0.1.30/InputSplit-Desktop-0.1.30-win-x64.zip",
+      "hash": "84bdc79081de9e76adc12c68fdee5be96c2f7126167eb1a279b4e4447295da31"
     }
   },
-  "installer": {
-    "file": "setup.exe",
-    "args": ["/S", "/D=$dir"]
-  },
-  "uninstaller": {
-    "file": "Uninstall InputSplit.exe",
-    "args": ["/S", "_?=$dir"]
-  },
+  "bin": "InputSplit.exe",
+  "shortcuts": [["InputSplit.exe", "InputSplit"]],
   "checkver": {
     "github": "https://github.com/narkotrxll/InputSplit"
   },
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/narkotrxll/InputSplit/releases/download/v$version/InputSplit.exe#/setup.exe",
+        "url": "https://github.com/narkotrxll/InputSplit/releases/download/v$version/InputSplit-Desktop-$version-win-x64.zip",
         "hash": {
           "url": "$url.sha256"
         }

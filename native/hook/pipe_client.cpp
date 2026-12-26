@@ -21,6 +21,7 @@
 
 #include "../common/hook_protocol.h"
 #include "../common/version.h"
+#include "product_config.h"
 #include "controller.h"
 #include "hook_state.h"
 #include "log.h"
@@ -37,7 +38,7 @@ std::condition_variable g_workerExited;
 bool g_workerActive = false;
 std::atomic<bool> g_workerStopping{false};
 HANDLE g_stopEvent = nullptr;  // auto-reset; set by StartWorker to end the running worker
-constexpr ULONGLONG kHelperTimeoutMs = 5000;
+constexpr ULONGLONG kHelperTimeoutMs = proto::kHelperHeartbeatIntervalMs * 5;
 
 bool IsExpectedPipeServer(HANDLE pipe) {
   ULONG serverPid = 0;
@@ -69,8 +70,8 @@ bool IsExpectedPipeServer(HANDLE pipe) {
   for (const wchar_t* p = image; *p != L'\0'; ++p) {
     if (*p == L'\\' || *p == L'/') base = p + 1;
   }
-  if (CompareStringOrdinal(base, -1, L"inputsplit-helper.exe", -1, TRUE) == CSTR_EQUAL) return true;
-  Log(LogLevel::Error, "Pipe server is not inputsplit-helper.exe (it is %ls)", base);
+  if (CompareStringOrdinal(base, -1, INPUTSPLIT_HELPER_EXE_NAME, -1, TRUE) == CSTR_EQUAL) return true;
+  Log(LogLevel::Error, "Pipe server is not %ls (it is %ls)", INPUTSPLIT_HELPER_EXE_NAME, base);
   return false;
 }
 
@@ -223,7 +224,7 @@ DWORD WINAPI Worker(LPVOID) {
 
   {
     Pipe pipe;
-    if (!pipe.Connect(name, 5000)) {
+    if (!pipe.Connect(name, proto::kPadBridgeStaleMs)) {
       Log(LogLevel::Error, "Could not connect to the InputSplit helper");
     } else {
       auto hello = proto::MakeMessage<proto::HelloMessage>(proto::MessageType::Hello);

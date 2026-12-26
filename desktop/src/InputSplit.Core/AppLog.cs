@@ -29,11 +29,11 @@ public sealed class AppLog
         try
         {
             Directory.CreateDirectory(directory);
-            var file = Path.Combine(directory, "inputsplit.log");
+            var file = Path.Combine(directory, NativePaths.LogFileName);
             var info = new FileInfo(file);
             if (info.Exists && info.Length > MaxFileBytes)
             {
-                var previous = Path.Combine(directory, "inputsplit.previous.log");
+                var previous = Path.Combine(directory, NativePaths.LogPreviousFileName);
                 File.Move(file, previous, overwrite: true);
             }
             var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);

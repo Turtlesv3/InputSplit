@@ -1,5 +1,7 @@
 #include "safety.h"
 
+#include "product_config.h"
+
 #include <tlhelp32.h>
 
 #include "injector.h"
@@ -266,7 +268,8 @@ TargetVerdict CheckTarget(unsigned long pid, const std::wstring& hookDllPath,
     return verdict;
   }
   const std::wstring exe = ToLower(process.exeName);
-  if (pid == GetCurrentProcessId() || exe == L"inputsplit.exe" || exe == L"inputsplit-helper.exe") {
+  if (pid == GetCurrentProcessId() || exe == ToLower(INPUTSPLIT_APP_EXE_NAME) ||
+      exe == ToLower(INPUTSPLIT_HELPER_EXE_NAME)) {
     block("selfProcess", "InputSplit cannot isolate itself.");
     return verdict;
   }

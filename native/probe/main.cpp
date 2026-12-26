@@ -25,6 +25,8 @@
 //   --no-xinput-enable   do not call XInputEnable on focus changes
 //   --fps-cursor         grab the cursor with SetCursorPos/ClipCursor while "focused"
 #include <windows.h>
+
+#include "product_config.h"
 #include <xinput.h>
 
 #define DIRECTINPUT_VERSION 0x0800
@@ -96,8 +98,8 @@ FILE* g_log = nullptr;
 
 bool ReallyInBackground(HWND self) {
   if (g_realGuiThreadInfo == nullptr) {
-    HMODULE hook = GetModuleHandleW(sizeof(void*) == 8 ? L"InputSplitHook64.dll"
-                                                      : L"InputSplitHook32.dll");
+    HMODULE hook = GetModuleHandleW(sizeof(void*) == 8 ? INPUTSPLIT_HOOK_DLL64_NAME
+                                                      : INPUTSPLIT_HOOK_DLL32_NAME);
     if (hook != nullptr) {
       g_realGuiThreadInfo = reinterpret_cast<RealGUIThreadInfoFn>(
           GetProcAddress(hook, "InputSplitRealGetGUIThreadInfo"));

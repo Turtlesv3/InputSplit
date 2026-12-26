@@ -1,5 +1,5 @@
 // version.h — version information shared by all native binaries.
-// INPUTSPLIT_VERSION is injected by CMake from the root package.json version.
+// INPUTSPLIT_VERSION is injected by CMake from the root product.json version.
 #pragma once
 
 #ifndef INPUTSPLIT_VERSION

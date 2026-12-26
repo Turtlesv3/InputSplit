@@ -8,7 +8,7 @@
 
 Free and open source · Windows 10/11 · MIT License
 
-[**Download InputSplit.exe**](https://github.com/narkotrxll/InputSplit/releases/latest) ·
+[**Download the Windows release**](https://github.com/narkotrxll/InputSplit/releases/latest) ·
 [Website](https://narkotrxll.github.io/InputSplit/) ·
 [Support the author ❤](https://donatello.to/Narkotroll)
 
@@ -199,16 +199,23 @@ issue yourself.
 
 ## Install
 
-Download `InputSplit.exe` from the
-[latest release](https://github.com/narkotrxll/InputSplit/releases/latest) and run it. No
-administrator rights are needed. After that InputSplit keeps itself up to date: it downloads
-new versions in the background and installs them when you restart it (Settings → Updates).
+Download `InputSplit-Desktop-<version>-win-x64.zip` (the `.sha256` file next to it holds its
+checksum) from the [latest release](https://github.com/narkotrxll/InputSplit/releases/latest).
+Extract the zip and either:
 
-With [winget](https://learn.microsoft.com/windows/package-manager/winget/) (built into Windows 10/11):
+- run `install.cmd` (or `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1`).
+  It installs for the current user to `%LOCALAPPDATA%\Programs\InputSplit-Desktop`, creates
+  Desktop and Start Menu shortcuts, writes the Settings › Apps entry and starts InputSplit.
+  No administrator rights are needed; `uninstall.ps1` in the install folder removes it again
+  while keeping your settings, profiles and logs in `%APPDATA%\inputsplit\`; or
+- run `InputSplit.exe` straight from the extracted folder without installing.
 
-```powershell
-winget install narkotrxll.InputSplit
-```
+The desktop app is self-contained: the .NET runtime, the native helper and both hook DLLs are
+inside the zip, so nothing else has to be installed. Installed copies keep themselves up to
+date: InputSplit checks GitHub Releases in the background, downloads the verified update and
+installs it when you restart (Settings › Updates). On first start or after an update Windows
+may show SmartScreen or an antivirus warning because the build is not code-signed yet; choose
+**More info → Run anyway** if the zip came from the release page above.
 
 With [Scoop](https://scoop.sh):
 
@@ -217,66 +224,53 @@ scoop bucket add inputsplit https://github.com/narkotrxll/InputSplit
 scoop install inputsplit/inputsplit
 ```
 
-Windows SmartScreen or an antivirus may warn about the installer because it is not code-signed
-yet. Choose **More info → Run anyway** if you downloaded it from the link above.
+Winget manifests are generated under `packaging/winget/` for submission to
+[winget-pkgs](https://github.com/microsoft/winget-pkgs).
 
 ## Build from source
 
-Requirements: Node.js 22+, and for the native layer on Windows: Visual Studio 2022 (or Build
-Tools) with the C++ workload and CMake. For the WPF desktop shell in `desktop/`: the .NET 9
-SDK (or Visual Studio 2022 with the .NET desktop development workload).
+Requirements: Node.js 22+ for the repository scripts; Visual Studio 2022 (or Build Tools) with
+the **Desktop development with C++** workload and CMake for the native layer; the .NET 9 SDK
+(or Visual Studio 2022 with the **.NET desktop development** workload) for the WPF desktop app.
 
 ```powershell
-npm ci
-npm run build:native   # MSVC build of the helper and hook DLL → resources/native
-npm run dev            # run the app with hot reload
-npm run dist:win       # installer in dist/
-```
+npm run build:native    # MSVC x64 + x86 build → resources/native (file names from product.json)
+npm test                # Node script, metadata and manifest tests
 
-The native Windows shell in `desktop/` (WPF, .NET 9) reuses the same helper and hook DLLs
-and the same `%APPDATA%\inputsplit\` data — see [desktop/README.md](desktop/README.md):
+# Build, run the smoke harness and stage into artifacts\desktop:
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1
+# Or build the release zip + .sha256:
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -SelfContained -Package
 
-```powershell
-dotnet build desktop/InputSplit.sln -c Release
 dotnet run --project desktop/src/InputSplit.App/InputSplit.App.csproj -c Release
-powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1  # stages artifacts/desktop
+dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release
+dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release
+native/build/bin/inputsplit-native-tests.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/poc/smoke.ps1
 ```
 
-Developing the UI on macOS/Linux:
+The native code can also be cross-compiled on Linux with MinGW (see
+`.github/workflows/ci.yml`). Product identity, version, URLs, hotkey, install folder and
+native file names all live in `product.json`; CMake, MSBuild and the Node scripts read that
+one file. The website links are kept in sync with `npm run site:sync`.
 
-```bash
-npm ci
-npm run dev:simulated  # simulated backend, development builds only, clearly labelled in the UI
-```
-
-Checks: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`. Native
-tests: `native/build/bin/inputsplit-native-tests.exe` (built by `npm run build:native`).
-Desktop tests and smoke:
-`dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release` and
-`dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release`. The
-native code can also be cross-compiled on Linux with MinGW (`npm run build:native`) for
-compile checks.
-
-Releases: a new release is built and published automatically on every push to `main` (version
-`<major>.<minor>.<n>`: major.minor comes from `package.json`, `n` counts up). To start a new line,
-bump `version` in `package.json` (e.g. to `0.2.0`); to release a specific version, push a tag such
-as `v0.2.0`. Versions must be `x.y.z`, and the workflow refuses to reuse an existing release.
-After publishing, it regenerates the Scoop and winget manifests with
-`scripts/release-manifests.mjs` and pushes them to `main` as
-`chore(release): manifests for v<version> [skip ci]`. That commit only touches `bucket/` and
-`packaging/`, which the release workflow ignores, so it does not start another release.
+Releases: a release is built and published automatically on every push to `main` (the next
+version counts up from the existing tags on the `product.json` version line; to start a new
+line bump `version` in `product.json`, e.g. to `0.2.0`, or push a `v<major>.<minor>.<patch>`
+tag). The workflow stamps the version into `product.json`, builds the native layer, runs the
+tests and smoke harnesses, packages `InputSplit-Desktop-<version>-win-x64.zip` with its
+`.sha256`, publishes the GitHub Release, then regenerates the Scoop and winget manifests
+(`scripts/release-manifests.mjs`) and commits them to `main` as
+`chore(release): manifests for v<version> [skip ci]`.
 
 ## Project structure
 
 ```
-native/       C++ (CMake): hook DLL, helper process, probe test app, native tests
-src/shared/   domain model, typed IPC contract, status logic (shared by main and UI)
-src/main/     Electron main process: helper supervision, session state machine, storage
-src/preload/  the minimal, whitelisted bridge between UI and main
-src/renderer/ Vue 3 UI (Pinia, Reka UI, Tailwind CSS, Lucide)
-desktop/      WPF (.NET 9) shell reusing the helper and hook DLLs
-packaging/    winget manifests; bucket/ is the Scoop manifest
-scripts/      build, release, manifest and license scripts, and PoC test helpers
+product.json  single source of identity, version, URLs, hotkey, install metadata, native names
+native/       C++ (CMake): hook DLLs, helper, pad CLI, probe test app, native tests
+desktop/      WPF (.NET 9) desktop app (the main product), install/uninstall scripts, build.ps1
+scripts/      native build, product metadata, release version/manifests, site sync, PoC helpers
+packaging/    generated winget manifests; bucket/ is the generated Scoop manifest
 site/         website (English and Russian)
 docs/         research, architecture, roadmap, test plan, compatibility matrix
 ```

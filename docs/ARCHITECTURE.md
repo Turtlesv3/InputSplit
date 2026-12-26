@@ -17,15 +17,12 @@ mouse. Nothing global is intercepted; user A's desktop keeps real focus and real
 ## 2. Processes
 
 ```
-┌───────────────────────────── InputSplit.exe (Electron) ─────────────────────────────┐
-│ Renderer (Vue 3, sandboxed)                                                          │
-│   UI only. No Node. Talks to main through a typed, whitelisted preload API.          │
-│                    ▲ contextBridge (window.inputsplit)                               │
-│                    ▼                                                                 │
-│ Main process (TypeScript)                                                            │
-│   IPC handlers (Zod-validated, sender-checked) · settings & profiles (JSON files)   │
-│   SessionManager (state machine) · support evaluator · logger · tray · icons        │
+┌──────────────────────────── InputSplit.exe (WPF, .NET 9) ──────────────────────────┐
+│ Views + ViewModels (XAML data binding, themes, tray, overlay and notice windows)     │
+│   UI only; no native calls or file formats.                                          │
+│ AppHost services: settings, profiles, seats, sessions, automation, overlay, updates  │
 │   HelperClient: spawns + supervises the helper, NDJSON request/response/events      │
+│   InputSplit.Core (UI-free library): protocol models, stores, seat rules, updater   │
 └────────────────────┬─────────────────────────────────────────────────────────────────┘
                      │ stdin/stdout, one JSON object per line
 ┌────────────────────▼─────────────────────────────────────────────────────────────────┐
@@ -53,23 +50,27 @@ Helper-side pure modules kept free of Windows headers so the host tests can exer
 battery decoding) and `native/helper/virtual_pad_rules.h` (touchpad bounds and virtual-pad
 ownership checks).
 
-A second native shell lives in `desktop/` (WPF, .NET 9). It drives the same helper and hook
-DLLs over the same NDJSON protocol through `InputSplit.Core` (`HelperClient`,
-`IsolationSession`, `Seats.cs`, settings/profile/playtime/compatibility-history stores) and
-reads and writes the same `%APPDATA%\inputsplit\` files. The Electron app remains the main
-shell; in the WPF shell the core, app services and dashboard run on `SeatCoordinator`
-(Player 1 / Player 2 tabs when **Two players** is on, seat-aware profiles, automatic start,
-FPS overlay and controller shortcuts; `desktop/README.md`).
+The desktop shell lives in `desktop/` (WPF, .NET 9) and is the main InputSplit product. It
+drives the same helper and hook DLLs over the same NDJSON protocol through
+`InputSplit.Core` (`HelperClient`, `IsolationSession`, `Seats.cs`, settings/profile/playtime/
+compatibility-history stores, `UpdateService`/`UpdateInstaller`, `BackupService`,
+`IssueReport`, `ProductInfo`) and reads and writes the `%APPDATA%\inputsplit\` files. App
+services and the dashboard run on `SeatCoordinator` (Player 1 / Player 2 tabs when **Two
+players** is on, seat-aware profiles, automatic start, FPS overlay and controller shortcuts;
+`desktop/README.md`). Product identity, version, URLs, hotkey, install folder and native file
+names come from the root `product.json`, consumed by MSBuild (`ProductInfo`), CMake
+(`product_config.h`) and the Node/PowerShell scripts.
 
 Also built: `InputSplitProbe.exe` (and `InputSplitProbe32.exe`) — a tiny test "game" that shows
 exactly what a game sees (focus messages, `GetForegroundWindow`, XInput packets, a DirectInput
 controller, Raw Input HID records, keyboard/mouse events). It is the measurement instrument for
 Phase 1 and for regression testing; it is not shipped to users.
 
-### Why a separate helper process (not a Node addon)
+### Why a separate helper process
 
 - A crash or hang in native code cannot take down the UI, and vice-versa.
-- No native Node module → no rebuilds per Electron version.
+- No in-process native module → the UI runtime and the hook DLLs have separate ABI and
+  lifetime rules.
 - The helper is usable from a terminal, which makes Phase 1 experiments and bug reports easy
   (`inputsplit-helper.exe` then type `{"id":1,"method":"listControllers"}`).
 - Control traffic is tiny; the real-time controller path never leaves the game process.
@@ -81,11 +82,11 @@ Low-level hooks must never outlive the thing that controls them.
 | Failure | What happens | Time to safe state |
 |---------|--------------|--------------------|
 | User presses **Ctrl+Alt+Shift+Q** | Helper (not the UI) disables all sessions immediately, then notifies UI. Works even if the UI is frozen. | < 100 ms |
-| UI (renderer) hangs or crashes | Main process is unaffected; session continues; user can still stop from tray or hotkey. | n/a |
-| Electron main exits / is killed | Helper's stdin closes → helper disables every session and exits. | < 1 s |
+| InputSplit.exe is hung | Helper keeps the live session; Ctrl+Alt+Shift+Q in the helper still stops every session immediately. | < 100 ms |
+| InputSplit.exe exits / is killed | Helper's stdin closes → helper disables every session and exits. | < 1 s |
 | Helper crashes / is killed | The OS closes its pipe handles → hook DLL sees the broken pipe → switches every hook to pass-through and restores window procedures. | < 1 s |
 | Helper session hangs (pipe stays open) | Helper sends no `HEARTBEAT` for 5 s → hook DLL treats it as hung → switches every hook to pass-through and restores window procedures. | ≤ 6 s |
-| Helper hangs (main process) | Main pings every 5 s; no answer in 5 s → main kills it → previous rows. | ≤ 10 s |
+| Helper hangs (app process) | The app pings every 5 s; no answer in 5 s → it kills the helper → previous rows. | ≤ 10 s |
 | Game exits | Helper's wait on the process handle fires → session ends → UI shows "Game closed". | < 1 s |
 | Hook DLL cannot apply a feature | That feature is reported `failed`; UI never shows it as active. | immediate |
 
@@ -99,7 +100,7 @@ loaded DLL.
 ## 4. Starting isolation — sequence
 
 ```
-UI            Main                       Helper                         Game (+DLL)
+UI / app      AppHost / HelperClient     Helper                         Game (+DLL)
 │ start ───▶ │ validate selection        │                              │
 │            │ SessionManager: checking  │                              │
 │            │ ── checkTarget(pid) ────▶ │ bitness, integrity, AppContainer,
@@ -142,7 +143,8 @@ every call. Pass-through costs one atomic load.
 | `BLOCK_MOUSE` | `input_block.cpp` | Mouse messages dropped; `WM_MOUSEACTIVATE` → `MA_NOACTIVATEANDEAT` and `WS_EX_NOACTIVATE` on the game's top-level windows while active (a click on the TV neither activates the game nor drops the other app's foreground window; see RESEARCH §4.2); mouse raw input neutralised; `GetCursorPos`, `GetCursorInfo` and `GetPhysicalCursorPos` return a point frozen at the centre of the game window. | ProtoInput + ours |
 | `CURSOR_GUARD` | `cursor_guard.cpp` | `SetCursorPos` and `ClipCursor` become no-ops. | NoFocusLoss + ProtoInput |
 
-For the `t6zm.exe` process (Call of Duty: Black Ops II Zombies), `xinput_bridge.cpp` also
+For the `t6zm.exe` process (Call of Duty: Black Ops II Zombies; override the process list
+with the `INPUTSPLIT_HOLD_REPEAT_PROCESS` environment variable), `xinput_bridge.cpp` also
 passes the gamepad state through `native/common/hold_repeat.h`: a held D-pad direction
 repeats after 350 ms (130 ms pressed, 60 ms released), and holding LB past 650 ms releases
 it for 90 ms, pulses it down for 90 ms, releases again for 90 ms, then reports LB held
@@ -164,8 +166,8 @@ must not look limited), and their outcome is logged.
 
 ## 6. Status model
 
-The main process turns facts from the helper into what the UI shows
-(`src/shared/support.ts`, unit-tested):
+The app turns facts from the helper into what the UI shows (`IsolationSession.cs` and the
+status rules in `InputSplit.Core`, unit-tested):
 
 | UI status | Meaning |
 |-----------|---------|
@@ -181,65 +183,60 @@ infers success.
 
 ### Two players
 
-`SeatsService` (`src/main/services/seats-service.ts`) runs one `IsolationService` per
-seat (player 1, player 2); each seat ignores helper events for the other seat's session id,
-so the helper and the hook DLL need nothing new. Seat 0 is always usable; seat 1 only while
-**Settings → Controller → Two players** is on (default off), and `SeatsService.start()`
-refuses seat 1 with `forbidden` otherwise. `seatConflict` (`src/shared/seats.ts`) refuses
-against any other taken seat: `sameGame` (same pid), `controllerShared` (either game reads
-every controller — no slot lock or `xinputBackground` off) and `controllerInUse` (same
-locked slot). The same rules disable Start in the UI and refuse the start in main. Play,
-automatic start and the tray take the first free seat; pressing **Play** on a profile whose
-game is already isolated starts a second copy on the other seat with a free controller slot
-and display (`automation-service.ts`, `placeSecondCopy`). The controller shortcut stops
-the seat locked to the pressing controller.
+`Seats.cs` (`desktop/src/InputSplit.Core/Seats.cs`) holds `SeatRules` and `SeatCoordinator`:
+one `IsolationSession` per seat (player 1, player 2) over a shared `HelperClient`; each seat
+ignores helper events for the other seat's session id, so the helper and the hook DLL need
+nothing new. Seat 0 is always usable; seat 1 only while **Settings → Controller → Two
+players** is on (default off), and `SeatCoordinator` refuses seat 1 with `forbidden`
+otherwise. `SeatRules` refuses against any other taken seat: `sameGame` (same pid),
+`controllerShared` (either game reads every controller — no slot lock or
+`xinputBackground` off) and `controllerInUse` (same locked slot). The same rules disable
+Start in the UI and refuse the start in the coordinator. Play, automatic start and the tray
+take the first free seat; pressing **Play** on a profile whose game is already isolated
+starts a second copy on the other seat with a free controller slot and display. The
+controller shortcut stops the seat locked to the pressing controller.
 
-The WPF shell has the same rules in `desktop/src/InputSplit.Core/Seats.cs`
-(`SeatRules`, `SeatCoordinator` over one `IsolationSession` per seat sharing one
-`HelperClient`). Its app services and Dashboard use `SeatCoordinator`: Player 1 / Player 2
-seat tabs (shown while **Two players** is on or the second seat still holds a game), seat
-conflicts in `CannotStartReason`, profiles applying to the free seat, automatic start
-picking the first free seat, per-seat FPS overlay, tray stop-all and controller shortcuts
-that stop the seat locked to the pressing controller.
+The app services and Dashboard use `SeatCoordinator`: Player 1 / Player 2 seat tabs (shown
+while **Two players** is on or the second seat still holds a game), seat conflicts in
+`CannotStartReason`, profiles applying to the free seat, automatic start picking the first
+free seat, per-seat FPS overlay, tray stop-all and controller shortcuts that stop the seat
+locked to the pressing controller.
 
-Reliability guards around sessions and storage in the Electron main process: each store
-(`Mutex`, §7.1) serializes its writes; a stop issued while a seat is still checking or starting cancels
-the pending run; finish/end handling is single-shot; the overlay close handler is
-generation-guarded so a late close from a replaced window cannot clear the new readout;
-`HelperClient` serializes starts and stops and surfaces spawn errors; `ShutdownGuard`
-(`src/main/shutdown-guard.ts`) runs the asynchronous quit sequence once when several quit
-events arrive.
+Reliability guards around sessions and storage: the JSON stores write atomically
+(`StoreFiles.WriteAtomicAsync`, unique temp file + replace, corrupt-file quarantine); a stop
+issued while a seat is still checking or starting cancels the pending run; finish/end handling
+is single-shot; the overlay windows are generation-guarded so a late close from a replaced
+window cannot clear the new readout; `HelperClient` serializes starts and stops and surfaces
+spawn errors; update downloads verify their SHA-256 digest before staging.
 
 ## 7. Contracts
 
-### 7.1 Renderer ↔ Main (`src/shared/ipc-contract.ts`)
+### 7.1 Shell ↔ Core (`desktop/src/InputSplit.Core`)
 
-- Responses cross the context bridge as plain `{ ok, data }` / `{ ok: false, error }`
-  objects (custom `Error` properties do not survive the bridge); the renderer's `call()`
-  turns failures into `ApiError` with the original `code`.
-- Values the renderer needs at runtime (defaults, constants) live in `src/shared/defaults.ts`
-  so the UI bundle does not include Zod.
-- Settings, profiles, playtime and compatibility history each serialize their writes through
-  a `Mutex` (`src/main/util/mutex.ts`), so overlapping saves in one store run in call order
-  and a failed save does not block the ones behind it.
-- Every channel is declared once with a Zod schema for its input and output.
-- `preload` exposes exactly these functions on `window.inputsplit`; there is no generic
-  `ipcRenderer` access.
-- Main checks that the sender is our own top-level frame: the dev server origin during
-  development, and in packaged builds only the bundled `out/renderer/index.html` file (not
-  any other `file://` page); navigation and redirects elsewhere are blocked, webviews and
-  `window.open` are denied, every permission request is refused, and the payload is parsed
-  with the schema before anything runs.
-- Paths chosen by the user go through `dialog.showOpenDialog` in main, never typed in the
-  renderer; executables are re-validated (`.exe`, exists, is a file).
+- `InputSplit.Core` has no WPF dependency; the app, smoke harness and tests use it directly.
+  There is no renderer/main IPC bridge or serialization boundary inside the desktop process.
+- `AppHost` owns the long-lived stores and services (settings, profiles, play time,
+  compatibility history, seats, updates, log), wires them to view models and raises events on
+  the WPF dispatcher.
+- Settings, profiles, play time and compatibility history serialize their writes through
+  atomic temp-file replacement (`StoreFiles`), so overlapping saves run in call order and a
+  failed save does not block the ones behind it. Unknown keys in `settings.json` and
+  `gamepadTuning` survive a round trip.
+- Commands that touch paths use explicit, validated file names: profiles validate the
+  executable name and path, backup import enforces size and schema limits, and update files
+  are checked against the release asset names derived from `ProductInfo`.
+- Product identity, URLs, hotkey, runtime id and native file names are embedded assembly
+  metadata from `product.json` (`desktop/Directory.Build.props` → `ProductInfo`), not
+  literals in the UI.
 
-### 7.2 Main ↔ Helper (`src/main/native/protocol.ts`, `native/helper/`)
+### 7.2 App ↔ Helper (`desktop/src/InputSplit.Core/HelperProtocol.cs`, `HelperClient.cs`, `native/helper/`)
 
 NDJSON over stdio. Requests `{"id":1,"method":"listWindows","params":{}}`, responses
 `{"id":1,"result":…}` or `{"id":1,"error":{"code":"…","message":"…"}}`, events
-`{"event":"sessionStatus","data":…}`. Main validates every helper message with Zod
-(version skew shows up as a clear error, not as `undefined` in the UI). Event names are
-checked as own properties of the schema, so prototype keys are rejected as unknown events.
+`{"event":"sessionStatus","data":…}`. `HelperProtocol.cs` defines the typed wire models
+(camelCase JSON, case-insensitive read) and `HelperClient` routes responses by id, surfaces
+unknown-method and helper error codes, and tracks helper readiness (version skew shows up as a
+clear error, not as `undefined` in the UI).
 
 Methods (28 in `helperMethods`, plus stdio-only `shutdown`): `hello`, `ping`, `listWindows`,
 `listControllers`, `setPadBridge`, `listVirtualPads`, `createVirtualPad`, `updateVirtualPad`,
@@ -255,23 +252,23 @@ The controller shortcut is polled by the helper's controller thread (only connec
 every 16 ms while enabled): hold LB + RB, then tap View (`gamepadHotkey`) or Menu
 (`overlayHotkey`). A tap only fires when the chord was already held on the previous poll, so
 pressing all three at once or holding the tap before the bumpers does not trigger. The helper
-only reports the combination; deciding what to start or stop happens in the main process
-(`AutomationService`).
+only reports the combination; deciding what to start or stop happens in the app
+(`AutomaticStartWatcher` / `AppHost`).
 
 ### FPS and input-latency overlay
 
 LB + RB, then Menu (`overlayHotkey`), toggles a readout for the pressing player's game
-(`OverlayService`). Main sends `setFrameStats`; the helper forwards `FRAME_STATS` to the DLL,
+(`OverlayService`). The app sends `setFrameStats`; the helper forwards `FRAME_STATS` to the DLL,
 which on first use hooks the game's Present calls (`frame_stats.cpp`: DXGI and Direct3D 9
 found through throw-away devices on a hidden window, `wglSwapBuffers`, and the exported
 `vkQueuePresentKHR`) and from then on counts frames while measuring is on. Input latency is
 "an XInput read returned a changed state -> the next Present", so it covers the game's own
 processing only; the controller, Windows composition, the cable and the display add more,
-which software cannot see. `STATUS` carries cumulative counters and the DLL's clock; main
-turns two consecutive statuses into FPS and averages (`src/shared/frame-stats.ts`). The
+which software cannot see. `STATUS` carries cumulative counters and the DLL's clock; the app
+turns two consecutive statuses into FPS and averages (`desktop/src/InputSplit.Core/FrameStats.cs`). The
 readout is a click-through, non-focusable, always-on-top window in the corner of the
 monitor that shows the game window (`windowMonitor`), so it does not appear over a game in
-exclusive fullscreen. `OverlayService` generation-guards window close events so a late close
+exclusive fullscreen. `OverlayService`/`OverlayWindows` generation-guard window close events so a late close
 from a replaced window cannot clear a new readout.
 
 ### 7.3 Helper ↔ Hook DLL (`native/common/hook_protocol.h`)
@@ -296,9 +293,9 @@ the fail-safe chain).
   it as an `antiCheatService` warning instead of a blocker.
 - Anti-cheat refusal is a user setting (Settings → Safety, on by default). When it is off,
   the app passes `allowAntiCheat` to `checkTarget` / `startIsolation`, the helper reports the
-  anti-cheat as a warning instead of a blocker, and the main process asks the user to accept
-  the ban risk (native dialog) before every online or anti-cheat game. Injection itself is
-  unchanged; nothing is hidden from the anti-cheat.
+  anti-cheat as a warning instead of a blocker, and the app asks the user to accept the ban
+  risk before every online or anti-cheat game. Injection itself is unchanged; nothing is
+  hidden from the anti-cheat.
 - No global hooks (`SetWindowsHookEx`), no input locking, no Explorer manipulation.
 - Emergency hotkey uses `RegisterHotKey` (does not see or block any other keys).
 - No administrator rights requested. No display configuration changes; moving a game
@@ -308,7 +305,8 @@ the fail-safe chain).
   folder is writable by the user. Elevated runs are only as trustworthy as that folder, so
   run them from an administrator-managed location.
 - Diagnostics contain process names, window titles and API flags only — no keystrokes, no
-  file contents. Logs stay local.
+  file contents. Logs stay local; "Report a problem" redacts user paths before saving a
+  report and opening a prefilled GitHub issue.
 
 ## 9. Performance budget
 
@@ -316,35 +314,37 @@ the fail-safe chain).
 |-----------|--------|-----|
 | Helper idle | < 0.5 % CPU, < 10 MB | Controller presence polled at 1 Hz; test stream (60 Hz) only while the Controllers page is open; event-driven otherwise. |
 | Hook DLL | < 1 µs per hooked call | One atomic load in pass-through; no allocation on hot paths; status every 1 s. |
-| UI | idle near 0 % | No JS polling loops; data arrives as events; Electron background throttling allowed when hidden. |
-| Renderer | — | No expensive work: icons are fetched by main (`app.getFileIcon`) and cached. |
+| UI | idle near 0 % | No background polling loops; data arrives as helper events; page timers pause and resident pages are released while the window is hidden or minimized. |
+| Shell | — | No expensive work: controller artwork is vector XAML and shell icons are cached. |
 
 Measurements are a Phase 5 task (`docs/TESTING.md`).
 
 ## 10. Repository layout
 
 ```
-native/                 C++ (CMake)
-  common/               hook_protocol.h, version.h, xinput_merge.h, hold_repeat.h
-  hook/                 InputSplitHook64.dll / InputSplitHook32.dll
-  helper/               inputsplit-helper.exe, hid_reports.h, virtual_pad_rules.h
-  probe/                InputSplitProbe.exe (test game)
-  tests/                inputsplit-native-tests.exe (host-side pure-logic tests)
-  cmake/                MinGW toolchains (64-bit and 32-bit) for Linux cross-compilation
-src/
-  shared/               domain types, IPC contract, status logic, seat rules (no Electron/Node imports)
-  main/                 Electron main process
-    native/             helper client, protocol schemas, dev-only simulated backend
-    services/           settings, profiles, seats, session manager, automation, overlay, updater
-    ipc/                handler registration
-    util/               mutex, emitter
-  preload/              contextBridge API
-  renderer/             Vue 3 app (components, views, stores, i18n)
-desktop/                WPF .NET 9 shell: InputSplit.Core, InputSplit.App, Smoke and Tests
-packaging/              winget manifests; bucket/ = Scoop manifest
-scripts/                native build, release version/manifests, licenses, PoC helpers
-site/                   static website (English and Russian)
-docs/                   research, architecture, roadmap, testing, compatibility
+product.json             identity, version, URLs, license, hotkey, install metadata, native names
+native/                  C++ (CMake)
+  common/                hook_protocol.h, product_config.h.in, version.h, sddl.h,
+                         xinput_merge.h, hold_repeat.h
+  hook/                  InputSplitHook64.dll / InputSplitHook32.dll
+  helper/                inputsplit-helper.exe, pad bridge, hid_reports.h, virtual_pad_rules.h
+  probe/                 InputSplitProbe.exe (test game)
+  tests/                 inputsplit-native-tests.exe (host-side pure-logic tests)
+  cmake/                 MinGW toolchains (64-bit and 32-bit) for Linux cross-compilation
+desktop/                 WPF .NET 9 app (the main product)
+  Directory.Build.props  embeds product.json metadata into InputSplit.Core
+  build.ps1              build, smoke, stage artifacts\desktop and optional zip package
+  install.ps1/.cmd       per-user installer from the extracted zip
+  uninstall.ps1          removes installed files, shortcuts and uninstall entry
+  src/InputSplit.Core/   helper client, protocol models, stores, seats, updater, backup, report
+  src/InputSplit.App/    WPF shell: views, view models, services, themes, assets
+  src/InputSplit.Smoke/  headless smoke harness against the real helper
+  src/InputSplit.Tests/  console test runner + fake helper child process
+packaging/               generated winget manifests; bucket/ = generated Scoop manifest
+scripts/                 native build, product metadata, release version/manifests, site sync,
+                         license generation, PoC helpers and Node tests
+site/                    static website (English and Russian)
+docs/                    research, architecture, roadmap, testing, compatibility
 ```
 
 ## 11. Key decisions (ADR summary)
@@ -356,7 +356,7 @@ docs/                   research, architecture, roadmap, testing, compatibility
 | 3 | Helper process + NDJSON stdio | Crash isolation, no ABI rebuilds, lifetime tied to parent. |
 | 4 | Never unload the DLL; pass-through instead | Unloading races with game threads inside detours. |
 | 5 | Two-step injection (`LoadLibraryW`, then exported `InputSplitAttach`) | Nothing under the loader lock; supports re-attach. |
-| 6 | Pinia for state | Several pages share selection, devices and session state. |
-| 7 | Reka UI (headless) + Tailwind | Accessible primitives (dialogs, switches, tooltips, focus management) with our own visual design. |
-| 8 | JSON files + Zod for settings/profiles | Human-readable, versioned, validated, no native dependency. |
-| 9 | Simulated backend only in dev builds behind `INPUTSPLIT_SIMULATED_BACKEND=1` | Allows UI work on non-Windows machines without faking anything in production. |
+| 6 | WPF + MVVM in `InputSplit.Core`/`InputSplit.App` | Native tray, single-instance, overlay, notice and window-management surfaces with only the .NET 9 SDK (no NuGet packages). |
+| 7 | `product.json` as the single metadata source | CMake, MSBuild, Node scripts and PowerShell read one file for identity, version, URLs, hotkey, install metadata and native file names. |
+| 8 | Self-contained zip + per-user `install.ps1` + built-in updater | No admin rights or installer runtime; the app verifies the release zip's SHA-256 and replaces itself on restart. |
+| 9 | JSON files with atomic temp-file writes in `%APPDATA%\inputsplit\` | Human-readable, versioned, shared by the native config writers and the WPF stores, no native dependency. |

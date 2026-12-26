@@ -21,11 +21,11 @@ public sealed class AboutViewModel : ObservableObject
         _backend = host.Helper.State;
         OpenDataFolderCommand = new RelayCommand(() => _host.OpenFolder(_host.AppDataDirectory));
         OpenLogsFolderCommand = new RelayCommand(() => _host.OpenFolder(_host.LogsDirectory));
-        OpenProjectCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.RepoUrl));
-        OpenSourceCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.RepoUrl));
-        ReportProblemCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.IssuesUrl));
-        DocumentationCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.DocsUrl));
-        LicenseCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.LicenseUrl));
+        OpenProjectCommand = new RelayCommand(() => _host.OpenUrl(ProductInfo.RepositoryUrl));
+        OpenSourceCommand = new RelayCommand(() => _host.OpenUrl(ProductInfo.RepositoryUrl));
+        ReportProblemCommand = new RelayCommand(ReportProblem);
+        DocumentationCommand = new RelayCommand(() => _host.OpenUrl(ProductInfo.DocsUrl));
+        LicenseCommand = new RelayCommand(() => _host.OpenUrl(ProductInfo.LicenseUrl));
         OpenDiagnosticsCommand = new RelayCommand(() => OpenDiagnosticsRequested?.Invoke());
         ExportDiagnosticsCommand = new RelayCommand(ExportDiagnostics);
         host.Helper.StateChanged += state => _dispatcher.BeginInvoke(() =>
@@ -53,14 +53,14 @@ public sealed class AboutViewModel : ObservableObject
     public string RuntimeText => $".NET {Environment.Version} · {RuntimeInformation.ProcessArchitecture} · WPF";
     public string HelperPath => _host.HelperPath ?? "Not found";
     public string DataPath => _host.AppDataDirectory;
-    public string LogPath => Path.Combine(_host.LogsDirectory, "inputsplit.log");
+    public string LogPath => Path.Combine(_host.LogsDirectory, NativePaths.LogFileName);
     public string HelperVersion => _backend.HelperVersion ?? "Not running";
     public string WindowsBuild => _backend.WindowsBuild is int build ? $"Windows build {build}" : "Unknown";
     public string ElevationText => _backend.Status != BackendStatus.Ready ? "Unknown" : _backend.IsElevated ? "Elevated" : "Standard user";
     public string HookText => _backend.Status != BackendStatus.Ready
         ? "Unknown"
         : _backend.HookDllFound ? "Hook DLL found" : "Hook DLL missing";
-    public string EmergencyHotkey => _backend.EmergencyHotkey ?? "Ctrl+Alt+Shift+Q";
+    public string EmergencyHotkey => string.IsNullOrEmpty(_backend.EmergencyHotkey) ? ProductInfo.EmergencyHotkey : _backend.EmergencyHotkey;
     public string BackendSummary => _backend.Status switch
     {
         BackendStatus.Ready => "Ready",
@@ -74,7 +74,13 @@ public sealed class AboutViewModel : ObservableObject
     {
         var path = _host.ExportDiagnostics();
         if (path is not null) _host.Toast("Diagnostics saved", path, "success");
-        else _host.Toast("Could not export diagnostics", "See the log file for details.", "warning");
+    }
+
+    private void ReportProblem()
+    {
+        var fileName = _host.ShowReportProblemDialog();
+        if (fileName is not null)
+            _host.Toast("Report saved", $"Attach {fileName} to the issue on the page that just opened.", "success");
     }
 
     private void RaiseInfo()

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../common/version.h"
+#include "../common/sddl.h"
 #include "audio.h"
 #include "injector.h"
 #include "safety.h"
@@ -19,7 +20,7 @@ namespace {
 constexpr DWORD kConnectTimeoutMs = 5000;
 constexpr DWORD kHandshakeTimeoutMs = 5000;
 constexpr DWORD kStopConfirmTimeoutMs = 1000;
-constexpr DWORD kHeartbeatIntervalMs = 1000;
+constexpr DWORD kHeartbeatIntervalMs = proto::kHelperHeartbeatIntervalMs;
 
 struct NamedBit {
   uint32_t bit;
@@ -89,7 +90,7 @@ class PipeSecurity {
       LPWSTR sidString = nullptr;
       auto* user = reinterpret_cast<TOKEN_USER*>(buffer.data());
       if (ConvertSidToStringSidW(user->User.Sid, &sidString)) {
-        std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;" + std::wstring(sidString) + L")";
+        std::wstring sddl = inputsplit::UserOnlySddl(sidString);
         LocalFree(sidString);
         ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1,
                                                              &descriptor_, nullptr);

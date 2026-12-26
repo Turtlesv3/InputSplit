@@ -23,7 +23,12 @@ public sealed class SettingsViewModel : ObservableObject
         OpenDiagnosticsCommand = new RelayCommand(() => OpenDiagnosticsRequested?.Invoke());
         ExportDiagnosticsCommand = new RelayCommand(ExportDiagnostics);
         ShowWelcomeCommand = new RelayCommand(() => _host.ShowOnboarding());
-        OpenReleasesCommand = new RelayCommand(() => _host.OpenUrl(MainViewModel.RepoUrl + "/releases"));
+        OpenReleasesCommand = new RelayCommand(() => _host.OpenUrl(_host.Updates.State.ReleaseUrl ?? ProductInfo.LatestReleaseUrl));
+        CheckUpdatesCommand = new AsyncRelayCommand(CheckUpdatesAsync, () => !_busyUpdates, ReportError);
+        InstallUpdateCommand = new AsyncRelayCommand(InstallUpdateAsync, () => CanInstallUpdate && !_busyUpdates, ReportError);
+        ExportBackupCommand = new RelayCommand(ExportBackup);
+        ImportBackupCommand = new AsyncRelayCommand(ImportBackupAsync, () => !_importingBackup, ReportError);
+        ReportProblemCommand = new RelayCommand(ReportProblem);
 
         _updating = true;
         try
@@ -38,6 +43,8 @@ public sealed class SettingsViewModel : ObservableObject
 
         host.SettingsChanged += OnSettingsChanged;
         host.Helper.StateChanged += _ => _dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(EmergencyHotkeyHint)));
+        host.Updates.StateChanged += _ => _dispatcher.BeginInvoke(RaiseUpdateProperties);
+        RaiseUpdateProperties();
     }
 
     public ObservableCollection<FeatureOption> DefaultProtections { get; } = [];
@@ -47,11 +54,19 @@ public sealed class SettingsViewModel : ObservableObject
     public RelayCommand ExportDiagnosticsCommand { get; }
     public RelayCommand ShowWelcomeCommand { get; }
     public RelayCommand OpenReleasesCommand { get; }
+    public AsyncRelayCommand CheckUpdatesCommand { get; }
+    public AsyncRelayCommand InstallUpdateCommand { get; }
+    public RelayCommand ExportBackupCommand { get; }
+    public AsyncRelayCommand ImportBackupCommand { get; }
+    public RelayCommand ReportProblemCommand { get; }
+
+    private bool _busyUpdates;
+    private bool _importingBackup;
 
     public event Action? OpenDiagnosticsRequested;
 
     public string DataPath => _host.AppDataDirectory;
-    public string LogPath => Path.Combine(_host.LogsDirectory, "inputsplit.log");
+    public string LogPath => Path.Combine(_host.LogsDirectory, NativePaths.LogFileName);
     public string VersionText => $"InputSplit {_host.Version}";
 
     public string EmergencyHotkeyHint
@@ -59,7 +74,7 @@ public sealed class SettingsViewModel : ObservableObject
         get
         {
             var state = _host.Helper.State;
-            var accelerator = string.IsNullOrEmpty(state.EmergencyHotkey) ? "Ctrl+Alt+Shift+Q" : state.EmergencyHotkey;
+            var accelerator = string.IsNullOrEmpty(state.EmergencyHotkey) ? ProductInfo.EmergencyHotkey : state.EmergencyHotkey;
             if (state.Status != BackendStatus.Ready) return $"Stops every isolated game from anywhere. Shortcut: {accelerator}.";
             return state.EmergencyHotkeyRegistered
                 ? $"Stops every isolated game from anywhere. Registered: {accelerator}."
@@ -177,6 +192,141 @@ public sealed class SettingsViewModel : ObservableObject
         if (path is not null) _host.Toast("Diagnostics saved", path, "success");
         else _host.Toast("Could not export diagnostics", "See the log file for details.", "warning");
     }
+
+    // ----- updates, backup and reports ------------------------------------------------
+
+    public bool CanInstallUpdate => _host.CanInstallUpdates;
+    public bool IsDevBuild => !CanInstallUpdate;
+    public bool CanInstallUpdateNow
+    {
+        get
+        {
+            if (!CanInstallUpdate || _busyUpdates) return false;
+            var status = _host.Updates.State.Status;
+            return status is UpdateStatus.Available or UpdateStatus.Ready;
+        }
+    }
+    public string InstallUpdateLabel => _host.Updates.State.Status == UpdateStatus.Ready ? "Restart and update" : "Download and install";
+
+    public string UpdateStatusText
+    {
+        get
+        {
+            var state = _host.Updates.State;
+            return state.Status switch
+            {
+                UpdateStatus.Checking => "Checking\u2026",
+                UpdateStatus.UpToDate => $"You have the latest version ({state.CurrentVersion}).",
+                UpdateStatus.Available => $"Version {state.LatestVersion} is available",
+                UpdateStatus.Downloading => state.Progress is int percent
+                    ? $"Downloading\u2026 {percent}%"
+                    : "Downloading\u2026",
+                UpdateStatus.Ready => $"Version {state.LatestVersion} is ready to install. It also installs by itself the next time you quit InputSplit.",
+                UpdateStatus.Installing => "Restarting to update\u2026",
+                UpdateStatus.Error => "Could not check for updates. Check your internet connection and try again.",
+                _ => CanInstallUpdate
+                    ? "Checks GitHub every few hours and downloads new versions in the background. They install when you restart InputSplit."
+                    : "This is a development build: updates install only in the installed app.",
+            };
+        }
+    }
+
+    private void RaiseUpdateProperties()
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            OnPropertyChanged(nameof(UpdateStatusText));
+            OnPropertyChanged(nameof(CanInstallUpdateNow));
+            OnPropertyChanged(nameof(InstallUpdateLabel));
+            OnPropertyChanged(nameof(CanInstallUpdate));
+            OnPropertyChanged(nameof(IsDevBuild));
+            OnPropertyChanged(nameof(CheckForUpdates));
+            CheckUpdatesCommand.RaiseCanExecuteChanged();
+            InstallUpdateCommand.RaiseCanExecuteChanged();
+        });
+    }
+
+    private async Task CheckUpdatesAsync()
+    {
+        _busyUpdates = true;
+        RaiseUpdateProperties();
+        try
+        {
+            var state = await _host.Updates.CheckAsync().ConfigureAwait(true);
+            if (state.Status == UpdateStatus.Error)
+                _host.Toast("Update check failed", "Check your internet connection and try again.", "warning");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _host.Log.Warn($"Update check failed: {ex.Message}");
+            _host.Toast("Update check failed", "Check your internet connection and try again.", "warning");
+        }
+        finally
+        {
+            _busyUpdates = false;
+            RaiseUpdateProperties();
+        }
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        _busyUpdates = true;
+        RaiseUpdateProperties();
+        try
+        {
+            await _host.Updates.InstallAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _host.Log.Warn($"Update install failed: {ex.Message}");
+            _host.Toast("Update failed", "The update could not be downloaded. Try again later.", "warning");
+        }
+        finally
+        {
+            _busyUpdates = false;
+            RaiseUpdateProperties();
+        }
+    }
+
+    private void ExportBackup()
+    {
+        var path = _host.ExportBackup();
+        if (path is not null) _host.Toast("Backup saved", path, "success");
+    }
+
+    private async Task ImportBackupAsync()
+    {
+        _importingBackup = true;
+        ImportBackupCommand.RaiseCanExecuteChanged();
+        try
+        {
+            var choice = _host.ChooseBackupImport();
+            if (choice is not { } picked) return;
+            var result = await _host.ImportBackupAsync(picked.Document, picked.IncludeSettings).ConfigureAwait(true);
+            var detail = $"New profiles: {result.Added}. Updated: {result.Updated}.";
+            if (result.Skipped > 0) detail += $" Skipped because of an invalid game file: {result.Skipped}.";
+            _host.Toast("Backup imported", detail, result.Skipped > 0 ? "warning" : "success");
+        }
+        catch (Exception ex) when (ex is BackupFormatException or IOException or UnauthorizedAccessException)
+        {
+            _host.Log.Warn($"Backup import failed: {ex.Message}");
+            _host.Toast("Import backup", ex is BackupFormatException ? ex.Message : "The file is not an InputSplit backup.", "warning");
+        }
+        finally
+        {
+            _importingBackup = false;
+            ImportBackupCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private void ReportProblem()
+    {
+        var fileName = _host.ShowReportProblemDialog();
+        if (fileName is not null)
+            _host.Toast("Report saved", $"Attach {fileName} to the issue on the page that just opened.", "success");
+    }
+
+    private void ReportError(Exception ex) => _host.Log.Warn($"Settings action failed: {ex.Message}");
 
     private void OnDefaultProtectionChanged(FeatureOption option)
     {

@@ -44,7 +44,7 @@ bool ReadPlayerOnePad(XINPUT_STATE* state);  // the game's player 1, tuning appl
 void ResetPadBridge();  // drop the cached shared-memory view (session reconfigure/stop)
 
 // key_emulation.cpp (the controller presses keys in the game)
-void SetKeyMap(const uint8_t (&keyMap)[24]);
+void SetKeyMap(const uint8_t (&keyMap)[proto::kKeyMapEntries]);
 void ClearKeyMap();
 bool SyntheticKeyDown(int vk);  // a key the controller holds down in the game
 

@@ -14,6 +14,7 @@ public static class Program
         SessionTests.Register(runner);
         ParityTests.Register(runner);
         DesktopFeatureTests.Register(runner);
+        NewFeatureTests.Register(runner);
         return await runner.RunAsync();
     }
 }

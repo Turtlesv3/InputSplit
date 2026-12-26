@@ -33,6 +33,12 @@ public sealed class AppHost
         Profiles.Load();
         Playtime.Load();
         Compat.Load();
+        Updates = new UpdateService(Version, CanInstallUpdates, log, applyUpdate: async (packagePath, version) =>
+        {
+            var handler = ApplyUpdateHandler;
+            if (handler is null) throw new InvalidOperationException("Applying an update is not available.");
+            await handler(packagePath, version).ConfigureAwait(false);
+        });
     }
 
     public AppLog Log { get; }
@@ -43,6 +49,11 @@ public sealed class AppHost
     public ProfilesStore Profiles { get; }
     public PlaytimeStore Playtime { get; }
     public CompatHistoryStore Compat { get; }
+    public UpdateService Updates { get; }
+    /// <summary>Set by the application: extracts the verified package and restarts into it.</summary>
+    public Func<string, string, Task>? ApplyUpdateHandler { get; set; }
+    /// <summary>Updates install only when the installed/staged layout is present.</summary>
+    public bool CanInstallUpdates => File.Exists(Path.Combine(AppContext.BaseDirectory, "uninstall.ps1"));
     public string Version => NativePaths.AppVersion;
     public string AppDataDirectory => NativePaths.AppDataDirectory;
     public string LogsDirectory => NativePaths.LogsDirectory;
@@ -119,8 +130,15 @@ public sealed class AppHost
             _appliedLaunchAtLogin = Settings.LaunchAtLogin;
             _appliedStartupExe = exe;
         }
+        if (_appliedAutoUpdates != Settings.CheckForUpdates)
+        {
+            _appliedAutoUpdates = Settings.CheckForUpdates;
+            Updates.SetAutomatic(Settings.CheckForUpdates);
+        }
         ApplyHelperSettings();
     }
+
+    private bool? _appliedAutoUpdates;
 
     public void ApplyHelperSettings()
     {
@@ -239,71 +257,155 @@ public sealed class AppHost
         return dialog.ShowDialog();
     }
 
-    /// <summary>Writes a diagnostics report (no window titles, no typed text) and returns its path.</summary>
+    /// <summary>Builds a diagnostics report (no window titles, no typed text).</summary>
+    public string BuildDiagnosticsReport() =>
+        IssueReport.Build(Version, Helper.State, Seats.All(), Settings.Raw, Log.All());
+
+    /// <summary>Asks where to save a diagnostics report and writes it; null when cancelled or failed.</summary>
     public string? ExportDiagnostics()
     {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export diagnostics",
+            FileName = $"inputsplit-diagnostics-{DateTime.Now:yyyy-MM-dd}.txt",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            DefaultExt = ".txt",
+        };
+        if (dialog.ShowDialog() != true) return null;
         try
         {
-            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            if (!Directory.Exists(downloads)) downloads = AppDataDirectory;
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            var path = Path.Combine(downloads, $"inputsplit-diagnostics-{stamp}.json");
-            var seats = Seats.All();
-            var backend = Helper.State;
-            var logs = Log.All().TakeLast(400).Select(e => new
-            {
-                time = e.Time.ToString("O"),
-                level = e.Level,
-                source = e.Source,
-                message = e.Message,
-            });
-            var report = new
-            {
-                appVersion = Version,
-                generatedAt = DateTimeOffset.UtcNow.ToString("O"),
-                backend = new
-                {
-                    status = backend.Status,
-                    reason = backend.Reason,
-                    helperVersion = backend.HelperVersion,
-                    windowsBuild = backend.WindowsBuild,
-                    isElevated = backend.IsElevated,
-                    hookDllFound = backend.HookDllFound,
-                    emergencyHotkey = backend.EmergencyHotkey,
-                    emergencyHotkeyRegistered = backend.EmergencyHotkeyRegistered,
-                },
-                settings = SettingsStore.Settings.Raw,
-                seats = seats.Select((snap, seat) => new
-                {
-                    seat,
-                    phase = snap.Phase.ToString(),
-                    sessionId = snap.SessionId,
-                    target = snap.Target is null ? null : new { exeName = snap.Target.ExeName, pid = snap.Target.Pid },
-                    controllerSlot = snap.ControllerSlot,
-                    displayId = snap.DisplayId,
-                    startedAt = snap.StartedAt?.ToString("O"),
-                    features = snap.Features.Select(f => new { f.Name, f.State, Reason = f.Reason }),
-                    warnings = snap.Warnings.Select(w => new { w.Code, w.Message }),
-                    limitations = snap.Limitations,
-                    errorCode = snap.ErrorCode,
-                    errorMessage = snap.ErrorMessage,
-                    endedReason = snap.EndedReason,
-                    counters = snap.Counters,
-                    detectedApis = snap.DetectedApis,
-                    windowMoved = snap.WindowMoved,
-                    audioDevice = snap.AudioDevice,
-                }),
-                log = logs,
-            };
-            var json = JsonSerializer.Serialize(report, new JsonSerializerOptions(JsonDefaults.Options) { WriteIndented = true });
-            File.WriteAllText(path, json, new UTF8Encoding(false));
-            Log.Info($"Diagnostics report saved to {path}");
-            return path;
+            File.WriteAllText(dialog.FileName, BuildDiagnosticsReport(), new UTF8Encoding(false));
+            Log.Info($"Diagnostics report saved to {dialog.FileName}");
+            return dialog.FileName;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             Log.Warn($"Could not export diagnostics: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>Saves a redacted report to Downloads and opens a pre-filled GitHub issue.</summary>
+    public string? ReportProblem(string? whatHappened = null, string? expected = null)
+    {
+        try
+        {
+            var report = BuildDiagnosticsReport();
+            var (path, fileName) = IssueReport.SaveReport(report);
+            Log.Info($"Problem report saved as {fileName}");
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            var url = IssueReport.BuildIssueUrl(
+                Version,
+                Helper.State,
+                Seats.All(),
+                fileName,
+                whatHappened: string.IsNullOrWhiteSpace(whatHappened) ? "What happened?" : whatHappened.Trim(),
+                expected: string.IsNullOrWhiteSpace(expected) ? "What did you expect to happen?" : expected.Trim());
+            OpenUrl(url);
+            return fileName;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Warn($"Could not create the problem report: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Writes a backup file (profiles, settings, play time); null when cancelled.</summary>
+    public string? ExportBackup()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export profiles and settings",
+            FileName = $"inputsplit-backup-{DateTime.Now:yyyy-MM-dd}.json",
+            Filter = "InputSplit backup (*.json)|*.json|All files (*.*)|*.*",
+            DefaultExt = ".json",
+        };
+        if (dialog.ShowDialog() != true) return null;
+        try
+        {
+            var json = BackupService.Build(Profiles.Profiles, Settings, Playtime.Games, Version);
+            File.WriteAllText(dialog.FileName, json, new UTF8Encoding(false));
+            Log.Info($"Backup exported ({Profiles.Profiles.Count} profiles)");
+            return dialog.FileName;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Log.Warn($"Could not export the backup: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Asks for a backup file and validates it; null when cancelled.</summary>
+    public BackupDocument? ChooseBackupFile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import profiles and settings",
+            Filter = "InputSplit backup (*.json)|*.json|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+        };
+        if (dialog.ShowDialog() != true) return null;
+        var info = new FileInfo(dialog.FileName);
+        if (info.Length > BackupService.MaxBytes)
+            throw new BackupFormatException("The file is too large to be a backup.");
+        string json;
+        try
+        {
+            json = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new BackupFormatException($"The backup could not be read ({ex.Message}).");
+        }
+        return BackupService.Parse(json);
+    }
+
+    public async Task<BackupImportResult> ImportBackupAsync(BackupDocument document, bool includeSettings)
+    {
+        var result = await BackupService.ImportAsync(document, Profiles, Playtime, SettingsStore, includeSettings, Log).ConfigureAwait(true);
+        if (includeSettings)
+        {
+            ApplyPreferences();
+            await SettingsStore.SaveAsync().ConfigureAwait(true);
+            InvokeSettingsChanged();
+        }
+        Log.Info($"Backup imported: {result.Added} added, {result.Updated} updated, {result.Skipped} skipped");
+        return result;
+    }
+
+    /// <summary>Shows the report dialog; returns the saved report file name, or null when cancelled.</summary>
+    public string? ShowReportProblemDialog()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess()) return dispatcher.Invoke(ShowReportProblemDialog);
+        var dialog = new ReportProblemDialog();
+        if (ShowOwned(dialog) != true) return null;
+        return ReportProblem(dialog.WhatHappened, dialog.Expected);
+    }
+
+    /// <summary>Picks a backup file and asks whether to include settings; null when cancelled.</summary>
+    public (BackupDocument Document, bool IncludeSettings)? ChooseBackupImport()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess()) return dispatcher.Invoke(ChooseBackupImport);
+        var document = ChooseBackupFile();
+        if (document is null) return null;
+        var dialog = new BackupImportDialog(document.Profiles.Count, document.Playtime?.Count ?? 0);
+        if (ShowOwned(dialog) != true) return null;
+        return (document, dialog.IncludeSettings);
+    }
+
+    private void InvokeSettingsChanged()
+    {
+        try
+        {
+            SettingsChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Settings handler failed: {ex.Message}");
         }
     }
 

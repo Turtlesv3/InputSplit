@@ -29,13 +29,15 @@ any game as supported until it passes the steps below on Windows.
    - download the `inputsplit-native` artifact from the latest GitHub Actions run, **or**
    - build them: install *Visual Studio 2022 Build Tools* with the C++ workload
      (`winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`),
-     then in the repository run `npm ci` and `npm run build:native`. CMake does not need to
-     be on `PATH`: the script uses the copy bundled with Visual Studio.
-     Output: `native\build\bin\` → `inputsplit-helper.exe`, `InputSplitHook64.dll`,
-     `InputSplitProbe.exe`; `native\build32\bin\` → `InputSplitHook32.dll`,
-     `InputSplitProbe32.exe` (the 32-bit test game). The helper looks for
-     `InputSplitHook32.dll` next to itself, so copy it into `native\build\bin\` when testing
-     without the installer.
+     then in the repository run `npm run build:native` (Node.js 22+, no npm dependencies to
+     install). CMake does not need to be on `PATH`: the script uses the copy bundled with
+     Visual Studio. Output file names come from `product.json`:
+     `native\build\bin\` → helper (`helperExe`), pad CLI (`padExe`), 64-bit hook
+     (`hookDll64`), `InputSplitProbe.exe`; `native\build32\bin\` → 32-bit hook
+     (`hookDll32`), `InputSplitProbe32.exe` (the 32-bit test game).
+     `scripts\build-native.mjs` also copies them to `resources\native\` for the desktop app.
+     The helper looks for the 32-bit hook next to itself, so copy it into
+     `native\build\bin\` when testing without the packaged app.
 3. Windows Defender may flag `InputSplitHook64.dll` (it is injected into another process).
    If so, allow it for the build folder only. Report it — this is why code signing is on the
    roadmap.
@@ -187,36 +189,35 @@ Suggested first set (single-player, no anti-cheat, different input stacks):
 
 ## Automated tests in this repository
 
-- `npm test` — Vitest unit tests: shared status and seat rules, settings/profile/playtime/
-  compatibility-history persistence, IPC schemas and sender checks, preload API, helper
-  protocol parsing and events, session/update/overlay/automation services, renderer stores
-  and components, and the release-manifest generator (`scripts/release-manifests.test.mjs`).
-- `npm run lint`, `npm run format:check`, `npm run typecheck`.
-- `npm run build && xvfb-run -a npm run check:layout` - walks every screen
-  with the simulated backend and reports text that does not fit.
-- Native: `npm run build:native` also builds `native/build/bin/inputsplit-native-tests.exe`
+- `npm test` — Node tests for the repository tooling (`node --test scripts/*.test.mjs`):
+  `product.json` validation, release version calculation, Scoop/winget manifest generation
+  and website metadata sync. The scripts have no npm dependencies.
+- Native: `npm run build:native` builds the native layer and `native/build/bin/inputsplit-native-tests.exe`
   (hook protocol layout and validation, XInput merge, D-pad repeat and LB hold marker, HID
-  report decoding, virtual-pad rules, touchpad decoding); run it directly.
-- Desktop shell (needs the .NET 9 SDK): `dotnet build desktop/InputSplit.sln -c Release`, then
+  report decoding, virtual-pad rules, touchpad decoding); run it directly. It also stages the
+  binaries into `resources\native\` using the file names in `product.json`.
+- Desktop app (needs the .NET 9 SDK): `dotnet build desktop/InputSplit.sln -c Release`, then
   `dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release`
-  (32 tests: model and compatibility catalog, settings/profile/playtime/compat stores,
-  sessions and helper client, seat rules and coordinator, using the test executable
-  re-launched as a fake helper process) and
+  (44 tests: model and compatibility catalog, settings/profile/playtime/compat stores,
+  sessions and helper client, seat rules and coordinator, update service and installer,
+  backup export/import, issue report, input tools, controller alerts, Game Bar guard and
+  frame statistics, using the test executable re-launched as a fake helper process) and
   `dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release`
   (launches the real helper and checks handshake, ping, listings, pad bridge, helper stop
   and settings round-trip; see `desktop/README.md`).
-- `pwsh -File scripts/poc/smoke.ps1` — non-interactive end-to-end smoke test on Windows:
-  starts `InputSplitProbe.exe`, isolates it through the helper, asserts that all seven
-  features report active, the activation shield subclasses windows and the game window has
-  `WS_EX_NOACTIVATE` (click isolation, RESEARCH §4.2), stops cleanly and checks that the
-  style bit is gone again, checks that the helper exits within five seconds when stdin
-  closes, then restarts the helper, isolates the probe again, kills the helper and confirms
-  the probe keeps running with the style bit cleared by the fail-safe.
-- CI: the Linux web job runs lint, format check, typecheck, tests and the app build; the
-  MinGW job cross-compiles the 64-bit and 32-bit native targets; the Windows job builds the
-  native layer with MSVC, runs the native tests and the Probe smoke test, sets up .NET 9,
-  builds the desktop solution, runs the desktop smoke test and tests, builds the app,
-  collects licenses and packages the installer. The Windows release workflow runs the same
-  native, Probe smoke and desktop checks before packaging, creates the GitHub release as a
-  draft, pushes the package-manager manifests to main and only then publishes it. Wine
-  experiments are documented in `scripts/poc/` and are run manually.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/poc/smoke.ps1` —
+  non-interactive end-to-end smoke test on Windows: starts `InputSplitProbe.exe`, isolates it
+  through the helper, asserts that all seven features report active, the activation shield
+  subclasses windows and the game window has `WS_EX_NOACTIVATE` (click isolation, RESEARCH
+  §4.2), stops cleanly and checks that the style bit is gone again, checks that the helper
+  exits within five seconds when stdin closes, then restarts the helper, isolates the probe
+  again, kills the helper and confirms the probe keeps running with the style bit cleared by
+  the fail-safe.
+- CI: the `scripts` job runs the Node tests on Linux; `native-mingw` cross-compiles the
+  64-bit and 32-bit native targets on Linux; the Windows job runs the Node tests, builds the
+  native layer with MSVC, runs the native protocol tests and Probe smoke test, builds and
+  packages the self-contained WPF desktop app, runs the desktop tests and smoke test, and
+  uploads the native binaries and release zip. The release workflow runs the same native,
+  Probe smoke, desktop test and smoke checks before packaging, creates the GitHub release as
+  a draft, regenerates and commits the Scoop/winget manifests and only then publishes it.
+  Wine experiments are documented in `scripts/poc/` and are run manually.

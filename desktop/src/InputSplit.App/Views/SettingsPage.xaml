@@ -148,11 +148,17 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,18,0">
-                                <TextBlock Text="Updates" Style="{StaticResource RowLabel}" />
-                                <TextBlock Style="{StaticResource RowText}" Text="This native desktop build has no built-in updater. Open the project's releases page to download a newer version and install it by hand. The preference is kept for compatibility with the shared settings file." />
+                                <TextBlock Text="Update automatically" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding UpdateStatusText}" />
                             </StackPanel>
-                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open releases"
-                                    Command="{Binding OpenReleasesCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Check now"
+                                        Command="{Binding CheckUpdatesCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding InstallUpdateLabel}"
+                                        Command="{Binding InstallUpdateCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0"
+                                        Visibility="{Binding CanInstallUpdateNow, Converter={StaticResource BoolToVisibility}}" />
+                                <ToggleButton Style="{StaticResource SwitchToggle}" IsChecked="{Binding CheckForUpdates, Mode=TwoWay}" AutomationProperties.Name="Update automatically" />
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </StackPanel>
@@ -371,6 +377,32 @@
                 </StackPanel>
             </Border>
 
+            <!-- Backup -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="BACKUP" Style="{StaticResource SectionLabelText}" />
+                    <Border Style="{StaticResource RowBorder}" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Profiles, settings and play time" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap"
+                                           Text="Save your profiles, settings and play time to a file, then load it on another PC or after reinstalling Windows." />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Export" Command="{Binding ExportBackupCommand}"
+                                        Padding="12,7" FontSize="12.5" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Import" Command="{Binding ImportBackupCommand}"
+                                        Padding="12,7" FontSize="12.5" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <!-- Diagnostics -->
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>
@@ -408,10 +440,25 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,18,0">
                                 <TextBlock Text="Export diagnostics" Style="{StaticResource RowLabel}" />
-                                <TextBlock Style="{StaticResource RowText}" Text="Save helper state, the current session and the last 400 log entries to a JSON file in Downloads. Window titles and typed text are never included." />
+                                <TextBlock Style="{StaticResource RowText}" Text="Save helper state, the current session and recent log entries to a text file. Window titles and typed text are never included." />
                             </StackPanel>
                             <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Export…"
                                     Command="{Binding ExportDiagnosticsCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Report a problem" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Save a report to Downloads and open a new GitHub issue with the details already filled in. Window titles and your files are not included." />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Report a problem"
+                                    Command="{Binding ReportProblemCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
                         </Grid>
                     </Border>
 

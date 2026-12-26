@@ -27,7 +27,7 @@ void Log(LogLevel level, const char* format, ...) {
   vsnprintf(entry.text, sizeof(entry.text), format, args);
   va_end(args);
 
-  char debugLine[512];
+  char debugLine[proto::kLogTextBytes + 32];
   snprintf(debugLine, sizeof(debugLine), "[InputSplitHook] %s\n", entry.text);
   OutputDebugStringA(debugLine);
 

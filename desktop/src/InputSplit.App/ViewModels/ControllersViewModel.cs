@@ -319,6 +319,8 @@ public sealed class ControllersViewModel : ObservableObject
     public ObservableCollection<RemapRow> RemapRows { get; } = [];
     public ObservableCollection<PlayerOrderRow> PlayerOrderRows { get; } = [];
     public ObservableCollection<KeyBindingRow> KeyRows { get; } = [];
+    public ObservableCollection<InputTool> DetectedInputTools { get; } = [];
+    public bool HasInputTools => DetectedInputTools.Count > 0;
 
     public AsyncRelayCommand RefreshCommand { get; }
     public AsyncRelayCommand ToggleTestCommand { get; }
@@ -515,7 +517,17 @@ public sealed class ControllersViewModel : ObservableObject
     {
         _active = true;
         _autoTest = true;
+        RefreshInputTools();
         if (_host.Helper.State.Status == BackendStatus.Ready) _ = RefreshAsync();
+    }
+
+    public void RefreshInputTools()
+    {
+        var running = InputSplit.Core.InputTools.DetectRunning();
+        DetectedInputTools.Clear();
+        foreach (var tool in running) DetectedInputTools.Add(tool);
+        OnPropertyChanged(nameof(DetectedInputTools));
+        OnPropertyChanged(nameof(HasInputTools));
     }
 
     public void OnDeactivated()
