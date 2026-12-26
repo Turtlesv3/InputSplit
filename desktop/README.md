@@ -91,7 +91,7 @@ src/
     Infrastructure/           ObservableObject, RelayCommand, converters
     Assets/                   icon.ico, icon.png, tray icons
   InputSplit.Smoke/           headless end-to-end harness (exit code 0 = pass)
-  InputSplit.Tests/           console test runner (35 tests) + fake helper child process
+  InputSplit.Tests/           console test runner (36 tests) + fake helper child process
 ```
 
 ## What is in this build
@@ -181,7 +181,7 @@ dotnet run --project src\InputSplit.Smoke\InputSplit.Smoke.csproj -c Release --d
 the MSBuild server and the Roslyn compiler server do not linger as stray `dotnet` processes.
 To clean up servers left by earlier builds, run `dotnet build-server shutdown`.
 
-`InputSplit.Tests` is a console runner (35 tests) covering the model and status rules,
+`InputSplit.Tests` is a console runner (36 tests) covering the model and status rules,
 settings/profile/playtime/compatibility stores (including remembered `windowBounds`), sessions
 and helper client against a fake helper (the test executable re-launched with `--fake-helper`),
 controller model resolution for direct, translated and bridged pads, window placement clamping,
