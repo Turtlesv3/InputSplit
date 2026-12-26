@@ -111,8 +111,10 @@ src/
 - **Applications** — searchable game/window list with a likely-games filter, refresh, save the
   selected game as a profile, and open diagnostics.
 - **Controllers** — XInput slots 1 to 4, HID controller list, pad bridge toggle, live test
-  (sticks, triggers, guide button, button grid, polling rate), deadzone sliders, button swap
-  and remap, per-player slot order, keyboard capture/presets, and behaviour toggles.
+  (theme-aware controller artwork highlighting live buttons, D-pad, sticks, triggers, guide
+  and touchpad contacts, with slot/transport/role badges, touchpad view and polling rate),
+  deadzone sliders, button swap and remap, per-player slot order, keyboard capture/presets,
+  and behaviour toggles.
 - **Profiles** — per-app profiles, a Steam/Epic/GOG library picker, a profile editor, playtime
   totals and compatibility history; profiles apply to the Dashboard, switching to the free
   seat while the shown player is playing.

@@ -233,7 +233,7 @@ comment, and ProtoInput's MIT notice is kept in `THIRD_PARTY_NOTICES.md`.
 | **XInput** `XInputGetState` | Win32 docs mark `XInputEnable` deprecated on Windows 10+ "as game controller input is automatically enabled/disabled by the system based on the application window focus" **[docs]**. Multiple projects report that `XInputGetState` nevertheless returns live data in background **[reported]**; NoFocusLoss relies on this. | Probe experiment E1 measures it without any hooks. Hook `XInputEnable` so the game cannot disable itself; remap user index to the chosen slot. | **[to verify]** — the single most important measurement |
 | Raw Input (`WM_INPUT`) | Delivered to the foreground app only, unless the game registered with `RIDEV_INPUTSINK` / `RIDEV_EXINPUTSINK`. | Drop keyboard/mouse `WM_INPUT` in the subclass; neutralise keyboard/mouse records in `GetRawInputData` / `GetRawInputBuffer`. HID gamepads: add `RIDEV_INPUTSINK` to the game's controller registrations (usage page 1, usages 4/5/8) and present background `WM_INPUT` as `RIM_INPUT`. | Implemented, **[to verify]** |
 | `GetAsyncKeyState` / `GetKeyState` / `GetKeyboardState` | `GetAsyncKeyState` reflects the global physical key state → leaks the other user's typing to a game that thinks it is focused. | Hook; report all keys up (ProtoInput technique). | Implemented |
-| Window input messages (`WM_KEY*`, `WM_CHAR`, `WM_MOUSE*`) | Keyboard goes to the focused window only; mouse messages go to the window under the cursor (so moving the mouse across the TV feeds the game). Clicking an inactive window first deactivates the current foreground window, then asks the clicked window via `WM_MOUSEACTIVATE` — refusing there leaves the desktop with no foreground window, which freezes some games (§4.2). | Filter in subclass and in `Get/PeekMessage`; answer `WM_MOUSEACTIVATE` with `MA_NOACTIVATEANDEAT`; set `WS_EX_NOACTIVATE` on the game's top-level windows while the mouse block is active and restore the style on stop / fail-safe. | Implemented |
+| Window input messages (`WM_KEY*`, `WM_CHAR`, `WM_MOUSE*`) | Keyboard goes to the focused window only; mouse messages go to the window under the cursor (so moving the mouse across the TV feeds the game). Clicking an inactive window first deactivates the current foreground window, then asks the clicked window via `WM_MOUSEACTIVATE` — refusing there leaves the desktop with no foreground window, and discarding the click stalls a game blocked in `GetMessage` (§4.2). | Filter in subclass and in `Get/PeekMessage`; answer `WM_MOUSEACTIVATE` with `MA_NOACTIVATE` (never `MA_NOACTIVATEANDEAT`); set `WS_EX_NOACTIVATE` on the game's top-level windows while the mouse block is active and restore the style on stop / fail-safe. | Implemented |
 | Cursor APIs (`SetCursorPos`, `ClipCursor`, `GetCursorPos`) | A "focused" game re-centres or confines the *shared* cursor. | `SetCursorPos`/`ClipCursor` → no-op; `GetCursorPos` → frozen position inside the game window. | Implemented |
 | DirectInput 8 | `DISCL_FOREGROUND` devices are unacquired when the window is not foreground → keyboard/mouse naturally isolated, **but DirectInput gamepads also stop**. | COM vtable patch of `SetCooperativeLevel` / `Acquire` / `GetDeviceState` / `GetDeviceData`: `DISCL_BACKGROUND` for game controllers only, re-acquire once after a lost device. | Implemented, **[to verify]** |
 | Windows.Gaming.Input | "A Windows application must have focus to receive input from a controller" (quoted from the namespace remarks in a Unity issue tracker entry) **[docs/reported]**. | Detect module, report *Limited Support*. | Not supported |
@@ -298,6 +298,20 @@ InputSplit therefore sets `WS_EX_NOACTIVATE` on the game's top-level windows whi
 `WM_MOUSEACTIVATE` answer stays as a second line of defence. Known limit: if another
 process calls `SetForegroundWindow` on the game window, the game does become foreground;
 the shield still hides the deactivation of the other app from the game.
+
+**Stationary mouse-hold freeze (measured 26 Dec 2026, t6zm.exe, Windows 11).** With another
+app foreground and the cursor over the game, holding the left mouse button stationary made
+the game stutter/freeze until release or until isolation was reapplied. Debug logs showed the
+game's UI thread calling `PeekMessageA(PM_NOREMOVE)` for the queued `WM_LBUTTONDOWN`,
+`FilterMessage` rewriting it to `WM_NULL`, then `GetMessageA` blocking. Because the game
+was not foreground, Windows also sent `WM_MOUSEACTIVATE` to `ShieldProc` while
+`GetMessageA` waited. `MA_NOACTIVATEANDEAT` makes Windows discard the queued mouse message,
+so `GetMessageA` never returns — while the UI thread held its critical section
+(`t6zm.exe+0x2A64B78`) and starved worker threads. Returning `MA_NOACTIVATE` instead lets
+`GetMessageA` return the hidden mouse message (now `WM_NULL`), releasing the lock and
+keeping updates at ~60 fps; queued clicks are still hidden by `FilterMessage` and sent
+mouse messages are swallowed in `ShieldProc`.
+
 
 ---
 
