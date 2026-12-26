@@ -591,7 +591,10 @@ void ControllerMonitor::MeasurePollingRate(int slot) {
     int64_t changes = 0;
     do {
       XINPUT_STATE state{};
-      if (g_api.getState(static_cast<DWORD>(slot), &state) != ERROR_SUCCESS) {
+      bool readable = g_api.getState != nullptr &&
+                      g_api.getState(static_cast<DWORD>(slot), &state) == ERROR_SUCCESS;
+      if (!readable) readable = PadBridge::Instance().Read(slot, state);
+      if (!readable) {
         connected = false;
         break;
       }

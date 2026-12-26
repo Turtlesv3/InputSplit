@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:infra="clr-namespace:InputSplit.App.Infrastructure"
+             xmlns:views="clr-namespace:InputSplit.App.Views"
              mc:Ignorable="d"
              d:DesignWidth="900" d:DesignHeight="1200"
              PreviewKeyDown="OnPreviewKeyDown">
@@ -332,80 +333,58 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid Margin="0,18,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <!-- Live controller artwork -->
+                    <Border Margin="0,18,0,0" Height="224" CornerRadius="12" BorderThickness="1"
+                            Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            ClipToBounds="True">
+                        <Grid>
+                            <Ellipse Width="320" Height="150" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     Fill="{DynamicResource AccentSoftBrush}" Opacity="0.7" IsHitTestVisible="False" />
+                            <Viewbox Margin="42,8,42,8" Stretch="Uniform">
+                                <views:ControllerArtwork Width="480" Height="300"
+                                                         Model="{Binding TestModel}"
+                                                         Buttons="{Binding Buttons}"
+                                                         LeftStickX="{Binding LeftStickX}" LeftStickY="{Binding LeftStickY}"
+                                                         RightStickX="{Binding RightStickX}" RightStickY="{Binding RightStickY}"
+                                                         LeftTrigger="{Binding LeftTrigger}" RightTrigger="{Binding RightTrigger}"
+                                                         Guide="{Binding GuidePressed}"
+                                                         HasTouchpad="{Binding HasTouchpad}" TouchpadClick="{Binding TouchpadClick}"
+                                                         Touch0Active="{Binding Touch0Active}" Touch0X="{Binding PadTouch0X}" Touch0Y="{Binding PadTouch0Y}"
+                                                         Touch1Active="{Binding Touch1Active}" Touch1X="{Binding PadTouch1X}" Touch1Y="{Binding PadTouch1Y}" />
+                            </Viewbox>
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0"
+                                    CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="7,2.5">
+                                <TextBlock Text="{Binding TestInfo.SlotLabel}" FontSize="10" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                            </Border>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
+                                    CornerRadius="6" Background="{DynamicResource AccentSoftBrush}" Padding="7,2.5"
+                                    Visibility="{Binding TestInfo.HasTransport, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                <TextBlock Text="{Binding TestInfo.TransportLabel}" FontSize="10" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                        </Grid>
+                    </Border>
 
-                        <!-- Left stick -->
-                        <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                            <Border Width="140" Height="140" CornerRadius="70"
-                                    Background="{DynamicResource Surface2Brush}"
-                                    BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
-                                <Canvas Width="140" Height="140">
-                                    <Line X1="70" Y1="20" X2="70" Y2="120" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" />
-                                    <Line X1="20" Y1="70" X2="120" Y2="70" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" />
-                                    <Ellipse Width="28" Height="28" Fill="{DynamicResource AccentBrush}"
-                                             Canvas.Left="{Binding LeftStickX, Converter={StaticResource Offset}, ConverterParameter=-14}"
-                                             Canvas.Top="{Binding LeftStickY, Converter={StaticResource Offset}, ConverterParameter=-14}" />
-                                </Canvas>
-                            </Border>
-                            <TextBlock Text="Left stick" Style="{StaticResource FaintText}" HorizontalAlignment="Center" Margin="0,7,0,0" />
-                        </StackPanel>
-
-                        <!-- Right stick -->
-                        <StackPanel Grid.Column="1" Margin="0,0,22,0">
-                            <Border Width="140" Height="140" CornerRadius="70"
-                                    Background="{DynamicResource Surface2Brush}"
-                                    BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1">
-                                <Canvas Width="140" Height="140">
-                                    <Line X1="70" Y1="20" X2="70" Y2="120" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" />
-                                    <Line X1="20" Y1="70" X2="120" Y2="70" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" />
-                                    <Ellipse Width="28" Height="28" Fill="{DynamicResource AccentBrush}"
-                                             Canvas.Left="{Binding RightStickX, Converter={StaticResource Offset}, ConverterParameter=-14}"
-                                             Canvas.Top="{Binding RightStickY, Converter={StaticResource Offset}, ConverterParameter=-14}" />
-                                </Canvas>
-                            </Border>
-                            <TextBlock Text="Right stick" Style="{StaticResource FaintText}" HorizontalAlignment="Center" Margin="0,7,0,0" />
-                        </StackPanel>
-
-                        <!-- Triggers + guide -->
-                        <StackPanel Grid.Column="2" MaxWidth="300" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <Grid>
-                                <TextBlock Text="LT" Style="{StaticResource SectionLabelText}" />
-                                <TextBlock Text="{Binding LeftTrigger}" Style="{StaticResource MonoText}" HorizontalAlignment="Right" />
-                            </Grid>
-                            <Border Height="10" CornerRadius="5" Background="{DynamicResource Surface3Brush}" Margin="0,5,0,0">
-                                <Border HorizontalAlignment="Left" CornerRadius="5" Background="{DynamicResource AccentBrush}"
-                                        Width="{Binding LeftTrigger, Converter={StaticResource ValueToWidth}, ConverterParameter=226}" />
-                            </Border>
-                            <Grid Margin="0,14,0,0">
-                                <TextBlock Text="RT" Style="{StaticResource SectionLabelText}" />
-                                <TextBlock Text="{Binding RightTrigger}" Style="{StaticResource MonoText}" HorizontalAlignment="Right" />
-                            </Grid>
-                            <Border Height="10" CornerRadius="5" Background="{DynamicResource Surface3Brush}" Margin="0,5,0,0">
-                                <Border HorizontalAlignment="Left" CornerRadius="5" Background="{DynamicResource AccentBrush}"
-                                        Width="{Binding RightTrigger, Converter={StaticResource ValueToWidth}, ConverterParameter=226}" />
-                            </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                                <Ellipse Width="9" Height="9" VerticalAlignment="Center" Margin="0,0,8,0">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{DynamicResource Surface3Brush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding GuidePressed}" Value="True">
-                                                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                                <TextBlock Text="Guide" Style="{StaticResource MutedText}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
+                    <!-- Controller identity badges -->
+                    <ItemsControl ItemsSource="{Binding TestInfo.Badges}" Margin="0,8,0,0" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Surface3Brush}"
+                                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                        CornerRadius="6" Padding="7,2" Margin="0,0,6,4">
+                                    <TextBlock Text="{Binding}" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <!-- Touchpad (PlayStation controllers and virtual pads) -->
                     <StackPanel Margin="0,20,0,0"
@@ -463,45 +442,6 @@
                             </StackPanel>
                         </Grid>
                     </StackPanel>
-
-                    <!-- Buttons -->
-                    <ItemsControl ItemsSource="{Binding Buttons}" Margin="0,18,0,-6">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border CornerRadius="8" Padding="11,6" Margin="0,0,6,6" BorderThickness="1">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsPressed}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPressed}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
 
                     <!-- Polling rate -->
                     <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,16,0,0">

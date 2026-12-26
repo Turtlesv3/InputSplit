@@ -9,6 +9,7 @@ internal static class DesktopFeatureTests
     public static void Register(TestRunner runner)
     {
         runner.Add("GamepadModels ids, names and translator resolution", GamepadModelsCases);
+        runner.Add("ControllerVisualState normalizes live pad state", ControllerVisualStateCases);
         runner.Add("WindowPlacement clamps off-screen and undersized bounds", WindowPlacementCases);
         runner.AddAsync("SettingsStore persists windowBounds", WindowBoundsStoreCase);
     }
@@ -131,6 +132,83 @@ internal static class DesktopFeatureTests
         t.Eq(merged[1].Doubled, false, "merged bridged pad not HID-matched");
         t.Eq(merged[2].Model, GamepadModel.DualShock4, "translator slot takes remaining DS4");
         t.Eq(merged[2].Doubled, true, "translator slot marked doubled");
+    }
+
+    private static void ControllerVisualStateCases(TestContext t)
+    {
+        var empty = ControllerVisualState.From(null);
+        t.Eq(empty.Buttons, 0, "null state has no buttons");
+        t.Eq(empty.LeftStickX, 0.0, "null state centers left stick x");
+        t.Eq(empty.LeftStickY, 0.0, "null state centers left stick y");
+        t.Eq(empty.LeftTrigger, 0, "null state has no left trigger");
+        t.Eq(empty.HasTouchpad, false, "null state has no touchpad");
+        t.Eq(empty.Guide, false, "null state has no guide");
+
+        var sparse = ControllerVisualState.From(new ControllerState
+        {
+            Slot = 0,
+            Connected = true,
+            Buttons = null,
+            LeftTrigger = null,
+            ThumbLX = null,
+            ThumbLY = null,
+        });
+        t.Eq(sparse.Buttons, 0, "missing fields default to zero");
+        t.Eq(sparse.LeftTrigger, 0, "missing trigger defaults to zero");
+        t.Eq(sparse.HasTouchpad, false, "missing touchpad reports absent");
+        t.Eq(sparse.Touch0Active, false, "missing touchpad has no active contact");
+
+        var live = ControllerVisualState.From(new ControllerState
+        {
+            Slot = 1,
+            Connected = true,
+            Buttons = 0x1000 | 0x0200,
+            Guide = true,
+            LeftTrigger = 999,
+            RightTrigger = -4,
+            ThumbLX = -32768,
+            ThumbLY = 32767,
+            ThumbRX = 16384,
+            ThumbRY = 0,
+            Touchpad = new TouchpadState
+            {
+                Click = true,
+                Width = 1920,
+                Height = 1080,
+                Contacts =
+                [
+                    new TouchContact { Id = 2, Active = true, X = 960, Y = 540 },
+                    new TouchContact { Id = 5, Active = false, X = -100, Y = 2160 },
+                ],
+            },
+        });
+        t.Eq(live.Buttons, 0x1200, "button mask passes through");
+        t.Eq(live.Guide, true, "guide flag passes through");
+        t.Eq(live.LeftTrigger, 255, "left trigger clamps high");
+        t.Eq(live.RightTrigger, 0, "right trigger clamps low");
+        t.Eq(live.LeftStickX, -1.0, "left stick X clamps to -1");
+        t.Eq(live.LeftStickY, 1.0, "left stick Y clamps to 1");
+        t.Eq(Math.Round(live.RightStickX, 3), 0.5, "right stick X normalizes to 0.5");
+        t.Eq(live.RightStickY, 0.0, "right stick Y zero stays centered");
+        t.Eq(live.HasTouchpad, true, "touchpad present");
+        t.Eq(live.TouchpadClick, true, "touchpad click passes through");
+        t.Eq(live.Touch0Active, true, "first contact active");
+        t.Eq(live.Touch0X, 0.5, "first contact X normalizes to 0.5");
+        t.Eq(live.Touch0Y, 0.5, "first contact Y normalizes to 0.5");
+        t.Eq(live.Touch1Active, false, "second contact inactive");
+        t.Eq(live.Touch1X, 0.0, "negative contact X clamps to 0");
+        t.Eq(live.Touch1Y, 1.0, "oversized contact Y clamps to 1");
+
+        var noContacts = ControllerVisualState.From(new ControllerState
+        {
+            Slot = 0,
+            Connected = true,
+            Touchpad = new TouchpadState { Click = false, Width = 0, Height = 0, Contacts = [] },
+        });
+        t.Eq(noContacts.HasTouchpad, true, "empty touchpad still reports present");
+        t.Eq(noContacts.Touch0Active, false, "empty touchpad has no first contact");
+        t.Eq(noContacts.Touch0X, 0.0, "empty touchpad coordinate defaults to 0");
+        t.Eq(noContacts.TouchpadClick, false, "empty touchpad is not clicked");
     }
 
     private static WindowPlacementArea Area(

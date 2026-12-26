@@ -16,9 +16,43 @@ public sealed class ControllerArtwork : FrameworkElement
     private const double ViewH = 300;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    private const int PadUp = 0x0001;
+    private const int PadDown = 0x0002;
+    private const int PadLeft = 0x0004;
+    private const int PadRight = 0x0008;
+    private const int PadStart = 0x0010;
+    private const int PadBack = 0x0020;
+    private const int PadLeftThumb = 0x0040;
+    private const int PadRightThumb = 0x0080;
+    private const int PadLeftShoulder = 0x0100;
+    private const int PadRightShoulder = 0x0200;
+    private const int PadA = 0x1000;
+    private const int PadB = 0x2000;
+    private const int PadX = 0x4000;
+    private const int PadY = 0x8000;
+    private static readonly int[] DpadMasks = [PadUp, PadRight, PadDown, PadLeft];
+
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
         nameof(Model), typeof(GamepadModel), typeof(ControllerArtwork),
         new FrameworkPropertyMetadata(GamepadModel.Generic, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty ButtonsProperty = DependencyProperty.Register(
+        nameof(Buttons), typeof(int), typeof(ControllerArtwork),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty LeftStickXProperty = DoubleProperty(nameof(LeftStickX));
+    public static readonly DependencyProperty LeftStickYProperty = DoubleProperty(nameof(LeftStickY));
+    public static readonly DependencyProperty RightStickXProperty = DoubleProperty(nameof(RightStickX));
+    public static readonly DependencyProperty RightStickYProperty = DoubleProperty(nameof(RightStickY));
+    public static readonly DependencyProperty LeftTriggerProperty = IntProperty(nameof(LeftTrigger));
+    public static readonly DependencyProperty RightTriggerProperty = IntProperty(nameof(RightTrigger));
+    public static readonly DependencyProperty GuideProperty = BoolProperty(nameof(Guide));
+    public static readonly DependencyProperty HasTouchpadProperty = BoolProperty(nameof(HasTouchpad));
+    public static readonly DependencyProperty TouchpadClickProperty = BoolProperty(nameof(TouchpadClick));
+    public static readonly DependencyProperty Touch0ActiveProperty = BoolProperty(nameof(Touch0Active));
+    public static readonly DependencyProperty Touch1ActiveProperty = BoolProperty(nameof(Touch1Active));
+    public static readonly DependencyProperty Touch0XProperty = DoubleProperty(nameof(Touch0X));
+    public static readonly DependencyProperty Touch0YProperty = DoubleProperty(nameof(Touch0Y));
+    public static readonly DependencyProperty Touch1XProperty = DoubleProperty(nameof(Touch1X));
+    public static readonly DependencyProperty Touch1YProperty = DoubleProperty(nameof(Touch1Y));
 
     public static readonly DependencyProperty BodyBrushProperty = BrushProperty(nameof(BodyBrush));
     public static readonly DependencyProperty EdgeBrushProperty = BrushProperty(nameof(EdgeBrush));
@@ -32,6 +66,8 @@ public sealed class ControllerArtwork : FrameworkElement
     public static readonly DependencyProperty InkSoftBrushProperty = BrushProperty(nameof(InkSoftBrush));
     public static readonly DependencyProperty TouchBrushProperty = BrushProperty(nameof(TouchBrush));
     public static readonly DependencyProperty AccentBrushProperty = BrushProperty(nameof(AccentBrush));
+    public static readonly DependencyProperty PressedBrushProperty = BrushProperty(nameof(PressedBrush));
+    public static readonly DependencyProperty PressedInkBrushProperty = BrushProperty(nameof(PressedInkBrush));
 
     private static readonly Brush XboxGreen = FrozenBrush(0x56, 0xB3, 0x4A);
     private static readonly Brush XboxRed = FrozenBrush(0xE5, 0x48, 0x4D);
@@ -58,6 +94,8 @@ public sealed class ControllerArtwork : FrameworkElement
         SetResourceReference(InkSoftBrushProperty, "ControllerInkSoftBrush");
         SetResourceReference(TouchBrushProperty, "ControllerTouchBrush");
         SetResourceReference(AccentBrushProperty, "AccentBrush");
+        SetResourceReference(PressedBrushProperty, "AccentBrush");
+        SetResourceReference(PressedInkBrushProperty, "OnAccentBrush");
         SnapsToDevicePixels = true;
         IsHitTestVisible = false;
     }
@@ -67,6 +105,23 @@ public sealed class ControllerArtwork : FrameworkElement
         get => (GamepadModel)GetValue(ModelProperty);
         set => SetValue(ModelProperty, value);
     }
+
+    public int Buttons { get => (int)GetValue(ButtonsProperty); set => SetValue(ButtonsProperty, value); }
+    public double LeftStickX { get => (double)GetValue(LeftStickXProperty); set => SetValue(LeftStickXProperty, value); }
+    public double LeftStickY { get => (double)GetValue(LeftStickYProperty); set => SetValue(LeftStickYProperty, value); }
+    public double RightStickX { get => (double)GetValue(RightStickXProperty); set => SetValue(RightStickXProperty, value); }
+    public double RightStickY { get => (double)GetValue(RightStickYProperty); set => SetValue(RightStickYProperty, value); }
+    public int LeftTrigger { get => (int)GetValue(LeftTriggerProperty); set => SetValue(LeftTriggerProperty, value); }
+    public int RightTrigger { get => (int)GetValue(RightTriggerProperty); set => SetValue(RightTriggerProperty, value); }
+    public bool Guide { get => (bool)GetValue(GuideProperty); set => SetValue(GuideProperty, value); }
+    public bool HasTouchpad { get => (bool)GetValue(HasTouchpadProperty); set => SetValue(HasTouchpadProperty, value); }
+    public bool TouchpadClick { get => (bool)GetValue(TouchpadClickProperty); set => SetValue(TouchpadClickProperty, value); }
+    public bool Touch0Active { get => (bool)GetValue(Touch0ActiveProperty); set => SetValue(Touch0ActiveProperty, value); }
+    public bool Touch1Active { get => (bool)GetValue(Touch1ActiveProperty); set => SetValue(Touch1ActiveProperty, value); }
+    public double Touch0X { get => (double)GetValue(Touch0XProperty); set => SetValue(Touch0XProperty, value); }
+    public double Touch0Y { get => (double)GetValue(Touch0YProperty); set => SetValue(Touch0YProperty, value); }
+    public double Touch1X { get => (double)GetValue(Touch1XProperty); set => SetValue(Touch1XProperty, value); }
+    public double Touch1Y { get => (double)GetValue(Touch1YProperty); set => SetValue(Touch1YProperty, value); }
 
     public Brush? BodyBrush { get => (Brush?)GetValue(BodyBrushProperty); set => SetValue(BodyBrushProperty, value); }
     public Brush? EdgeBrush { get => (Brush?)GetValue(EdgeBrushProperty); set => SetValue(EdgeBrushProperty, value); }
@@ -80,10 +135,24 @@ public sealed class ControllerArtwork : FrameworkElement
     public Brush? InkSoftBrush { get => (Brush?)GetValue(InkSoftBrushProperty); set => SetValue(InkSoftBrushProperty, value); }
     public Brush? TouchBrush { get => (Brush?)GetValue(TouchBrushProperty); set => SetValue(TouchBrushProperty, value); }
     public Brush? AccentBrush { get => (Brush?)GetValue(AccentBrushProperty); set => SetValue(AccentBrushProperty, value); }
+    public Brush? PressedBrush { get => (Brush?)GetValue(PressedBrushProperty); set => SetValue(PressedBrushProperty, value); }
+    public Brush? PressedInkBrush { get => (Brush?)GetValue(PressedInkBrushProperty); set => SetValue(PressedInkBrushProperty, value); }
 
     private static DependencyProperty BrushProperty(string name) => DependencyProperty.Register(
         name, typeof(Brush), typeof(ControllerArtwork),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static DependencyProperty DoubleProperty(string name) => DependencyProperty.Register(
+        name, typeof(double), typeof(ControllerArtwork),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static DependencyProperty IntProperty(string name) => DependencyProperty.Register(
+        name, typeof(int), typeof(ControllerArtwork),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static DependencyProperty BoolProperty(string name) => DependencyProperty.Register(
+        name, typeof(bool), typeof(ControllerArtwork),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -103,30 +172,84 @@ public sealed class ControllerArtwork : FrameworkElement
         var inkSoft = InkSoftBrush ?? Brushes.Gray;
         var touch = TouchBrush ?? Brushes.DimGray;
         var accent = AccentBrush ?? Brushes.MediumPurple;
+        var pressed = PressedBrush ?? accent;
+        var pressedInk = PressedInkBrush ?? Brushes.White;
+        var buttons = Buttons;
+        var guide = Guide;
+        var leftTrigger = Math.Clamp(LeftTrigger, 0, 255);
+        var rightTrigger = Math.Clamp(RightTrigger, 0, 255);
+        var leftX = Unit(LeftStickX);
+        var leftY = Unit(LeftStickY);
+        var rightX = Unit(RightStickX);
+        var rightY = Unit(RightStickY);
 
         dc.PushTransform(new ScaleTransform(ActualWidth / ViewW, ActualHeight / ViewH));
-        DrawShoulders(dc, layout, trigger, button, edge);
+        DrawShoulders(dc, layout, trigger, button, edge, pressed, leftTrigger, rightTrigger, buttons);
         DrawBody(dc, layout, body, edge, shine);
-        if (layout.Touchpad is not null) dc.DrawGeometry(touch, Pen(edge, 1.2), layout.Touchpad);
+        if (layout.Touchpad is not null)
+        {
+            dc.DrawGeometry(touch, Pen(edge, 1.2), layout.Touchpad);
+            DrawTouchpadState(dc, layout.Touchpad, pressed, pressedInk);
+        }
         DrawLightStrips(dc, layout.LightStrips, accent);
         if (layout.Grille is Point grille) DrawGrille(dc, grille, well);
-        DrawDpad(dc, layout, well, button, edge, inkSoft);
-        DrawSticks(dc, layout, well, cap, capDish, edge);
-        DrawFace(dc, layout, button, edge, ink);
-        DrawCenter(dc, layout, button, edge, ink, inkSoft);
+        DrawDpad(dc, layout, well, button, edge, inkSoft, pressed, pressedInk, buttons);
+        DrawSticks(dc, layout, well, cap, capDish, edge, pressed, leftX, leftY, rightX, rightY, buttons);
+        DrawFace(dc, layout, button, edge, ink, pressed, pressedInk, buttons);
+        DrawCenter(dc, layout, button, edge, ink, inkSoft, pressed, pressedInk, buttons, guide);
         dc.Pop();
     }
 
     // ----- drawing ---------------------------------------------------------------------
 
-    private static void DrawShoulders(DrawingContext dc, Layout layout, Brush trigger, Brush button, Brush edge)
+    private static double Unit(double value) => double.IsFinite(value) ? Math.Clamp(value, -1, 1) : 0;
+
+    private static void DrawShoulders(DrawingContext dc, Layout layout, Brush trigger, Brush button, Brush edge,
+        Brush pressed, int leftTrigger, int rightTrigger, int buttons)
     {
         var pen = Pen(edge, 1.2);
         dc.DrawGeometry(trigger, pen, layout.TriggerL);
         dc.DrawGeometry(trigger, pen, layout.TriggerR);
-        dc.DrawGeometry(button, pen, layout.BumperL);
-        dc.DrawGeometry(button, pen, layout.BumperR);
+        DrawTriggerPressure(dc, layout.TriggerL, leftTrigger, pen, pressed);
+        DrawTriggerPressure(dc, layout.TriggerR, rightTrigger, pen, pressed);
+        dc.DrawGeometry((buttons & PadLeftShoulder) != 0 ? pressed : button, pen, layout.BumperL);
+        dc.DrawGeometry((buttons & PadRightShoulder) != 0 ? pressed : button, pen, layout.BumperR);
     }
+
+    private static void DrawTriggerPressure(DrawingContext dc, Geometry shape, int value, Pen outline, Brush pressed)
+    {
+        if (value <= 0) return;
+        dc.PushOpacity(0.25 + 0.75 * value / 255.0);
+        dc.DrawGeometry(pressed, null, shape);
+        dc.Pop();
+        dc.DrawGeometry(null, outline, shape);
+    }
+
+    private void DrawTouchpadState(DrawingContext dc, Geometry shape, Brush pressed, Brush pressedInk)
+    {
+        if (!HasTouchpad) return;
+        if (TouchpadClick)
+        {
+            dc.PushOpacity(0.42);
+            dc.DrawGeometry(pressed, null, shape);
+            dc.Pop();
+            dc.DrawGeometry(null, Pen(pressed, 2.0), shape);
+        }
+        var bounds = shape.Bounds;
+        if (Touch0Active) DrawTouchPoint(dc, bounds, Touch0X, Touch0Y, pressed, pressedInk);
+        if (Touch1Active) DrawTouchPoint(dc, bounds, Touch1X, Touch1Y, pressed, pressedInk);
+    }
+
+    private static void DrawTouchPoint(DrawingContext dc, Rect bounds, double u, double v, Brush pressed, Brush pressedInk)
+    {
+        var x = bounds.Left + Unit01(u) * bounds.Width;
+        var y = bounds.Top + Unit01(v) * bounds.Height;
+        var center = new Point(x, y);
+        dc.DrawEllipse(pressedInk, null, center, 5.6, 5.6);
+        dc.DrawEllipse(pressed, null, center, 4.0, 4.0);
+    }
+
+    private static double Unit01(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
 
     private static void DrawBody(DrawingContext dc, Layout layout, Brush body, Brush edge, Brush shine)
     {
@@ -163,7 +286,8 @@ public sealed class ControllerArtwork : FrameworkElement
         }
     }
 
-    private static void DrawDpad(DrawingContext dc, Layout layout, Brush well, Brush button, Brush edge, Brush inkSoft)
+    private static void DrawDpad(DrawingContext dc, Layout layout, Brush well, Brush button, Brush edge, Brush inkSoft,
+        Brush pressed, Brush pressedInk, int buttons)
     {
         var half = layout.DpadSize / 2;
         var arm = layout.DpadSize * (layout.DpadStyle == DpadStyle.Cross ? 0.17 : 0.19);
@@ -171,13 +295,23 @@ public sealed class ControllerArtwork : FrameworkElement
         if (layout.DpadStyle == DpadStyle.Cross)
         {
             dc.DrawEllipse(well, Pen(edge, 1), new Point(0, 0), half + 6, half + 6);
-            dc.DrawGeometry(button, Pen(edge, 1.2), Geo(
-                $"M{F(-arm)} {F(-half)} H{F(arm)} V{F(-arm)} H{F(half)} V{F(arm)} H{F(arm)} V{F(half)} H{F(-arm)} V{F(arm)} H{F(-half)} V{F(-arm)} H{F(-arm)} Z"));
+            var cross = Geo(
+                $"M{F(-arm)} {F(-half)} H{F(arm)} V{F(-arm)} H{F(half)} V{F(arm)} H{F(arm)} V{F(half)} H{F(-arm)} V{F(arm)} H{F(-half)} V{F(-arm)} H{F(-arm)} Z");
+            dc.DrawGeometry(button, Pen(edge, 1.2), cross);
             var crossArrow = Geo($"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
+            dc.PushClip(cross);
+            for (var i = 0; i < 4; i++)
+            {
+                if ((buttons & DpadMasks[i]) == 0) continue;
+                dc.PushTransform(new RotateTransform(i * 90));
+                dc.DrawGeometry(pressed, null, new RectangleGeometry(new Rect(-arm - 0.5, -half - 0.5, arm * 2 + 1, half + 0.5)));
+                dc.Pop();
+            }
+            dc.Pop();
             for (var i = 0; i < 4; i++)
             {
                 dc.PushTransform(new RotateTransform(i * 90));
-                dc.DrawGeometry(inkSoft, null, crossArrow);
+                dc.DrawGeometry((buttons & DpadMasks[i]) != 0 ? pressedInk : inkSoft, null, crossArrow);
                 dc.Pop();
             }
             dc.Pop();
@@ -189,59 +323,70 @@ public sealed class ControllerArtwork : FrameworkElement
         var arrow = Geo($"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
         for (var i = 0; i < 4; i++)
         {
+            var isPressed = (buttons & DpadMasks[i]) != 0;
             dc.PushTransform(new RotateTransform(i * 90));
-            dc.DrawGeometry(button, Pen(edge, 1.2), wedge);
-            dc.DrawGeometry(inkSoft, null, arrow);
+            dc.DrawGeometry(isPressed ? pressed : button, Pen(edge, 1.2), wedge);
+            dc.DrawGeometry(isPressed ? pressedInk : inkSoft, null, arrow);
             dc.Pop();
         }
         dc.Pop();
     }
 
-    private static void DrawSticks(DrawingContext dc, Layout layout, Brush well, Brush cap, Brush capDish, Brush edge)
+    private static void DrawSticks(DrawingContext dc, Layout layout, Brush well, Brush cap, Brush capDish, Brush edge,
+        Brush pressed, double leftX, double leftY, double rightX, double rightY, int buttons)
     {
-        var r = layout.StickRadius;
-        foreach (var pos in new[] { layout.StickLeft, layout.StickRight })
-        {
-            dc.DrawEllipse(well, Pen(edge, 1.2), pos, r, r);
-            dc.DrawEllipse(cap, Pen(edge, 1.2), pos, r * 0.7, r * 0.7);
-            dc.DrawEllipse(capDish, Pen(edge, 0.8), pos, r * 0.47, r * 0.47);
-        }
+        DrawStick(dc, layout.StickLeft, layout.StickRadius, well, cap, capDish, edge, pressed,
+            leftX, leftY, (buttons & PadLeftThumb) != 0);
+        DrawStick(dc, layout.StickRight, layout.StickRadius, well, cap, capDish, edge, pressed,
+            rightX, rightY, (buttons & PadRightThumb) != 0);
     }
 
-    private void DrawFace(DrawingContext dc, Layout layout, Brush button, Brush edge, Brush ink)
+    private static void DrawStick(DrawingContext dc, Point pos, double r, Brush well, Brush cap, Brush capDish, Brush edge,
+        Brush pressed, double x, double y, bool clicked)
+    {
+        dc.DrawEllipse(well, Pen(edge, 1.2), pos, r, r);
+        var center = new Point(pos.X + x * r * 0.30, pos.Y - y * r * 0.30);
+        dc.DrawEllipse(clicked ? pressed : cap, Pen(edge, 1.2), center, r * 0.7, r * 0.7);
+        dc.DrawEllipse(capDish, Pen(edge, 0.8), center, r * 0.47, r * 0.47);
+    }
+
+    private void DrawFace(DrawingContext dc, Layout layout, Brush button, Brush edge, Brush ink,
+        Brush pressed, Brush pressedInk, int buttons)
     {
         var pen = Pen(edge, 1.2);
         double[] dx = [0, 1, 0, -1];
         double[] dy = [-1, 0, 1, 0];
+        int[] masks = [PadY, PadB, PadA, PadX];
         for (var i = 0; i < 4; i++)
         {
             var center = new Point(layout.FaceAt.X + dx[i] * layout.FaceGap, layout.FaceAt.Y + dy[i] * layout.FaceGap);
             var r = layout.FaceRadius;
-            dc.DrawEllipse(button, pen, center, r, r);
+            var isPressed = (buttons & masks[i]) != 0;
+            dc.DrawEllipse(isPressed ? pressed : button, pen, center, r, r);
             switch (layout.FaceStyle)
             {
                 case FaceStyle.Xbox:
                 {
-                    (string Glyph, Brush Tone)[] buttons = [("Y", XboxYellow), ("B", XboxRed), ("A", XboxGreen), ("X", XboxBlue)];
-                    DrawLetter(dc, buttons[i].Glyph, center, r * 1.15, buttons[i].Tone);
+                    (string Glyph, Brush Tone)[] faceButtons = [("Y", XboxYellow), ("B", XboxRed), ("A", XboxGreen), ("X", XboxBlue)];
+                    DrawLetter(dc, faceButtons[i].Glyph, center, r * 1.15, isPressed ? pressedInk : faceButtons[i].Tone);
                     break;
                 }
                 case FaceStyle.PlayStation:
                 {
-                    (string Glyph, Brush Tone)[] buttons = [("triangle", PsTriangle), ("circle", PsCircle), ("cross", PsCross), ("square", PsSquare)];
-                    DrawPlayStationSymbol(dc, buttons[i].Glyph, center, r, buttons[i].Tone);
+                    (string Glyph, Brush Tone)[] faceButtons = [("triangle", PsTriangle), ("circle", PsCircle), ("cross", PsCross), ("square", PsSquare)];
+                    DrawPlayStationSymbol(dc, faceButtons[i].Glyph, center, r, isPressed ? pressedInk : faceButtons[i].Tone);
                     break;
                 }
                 case FaceStyle.Nintendo:
                 {
                     string[] glyphs = ["X", "A", "B", "Y"];
-                    DrawLetter(dc, glyphs[i], center, r * 1.12, ink);
+                    DrawLetter(dc, glyphs[i], center, r * 1.12, isPressed ? pressedInk : ink);
                     break;
                 }
                 default:
                 {
                     string[] glyphs = ["Y", "B", "A", "X"];
-                    DrawLetter(dc, glyphs[i], center, r * 1.12, ink);
+                    DrawLetter(dc, glyphs[i], center, r * 1.12, isPressed ? pressedInk : ink);
                     break;
                 }
             }
@@ -284,32 +429,43 @@ public sealed class ControllerArtwork : FrameworkElement
         dc.Pop();
     }
 
-    private void DrawCenter(DrawingContext dc, Layout layout, Brush button, Brush edge, Brush ink, Brush inkSoft)
+    private void DrawCenter(DrawingContext dc, Layout layout, Brush button, Brush edge, Brush ink, Brush inkSoft,
+        Brush pressed, Brush pressedInk, int buttons, bool guide)
     {
+        var back = (buttons & PadBack) != 0;
+        var start = (buttons & PadStart) != 0;
         foreach (var b in layout.Center)
         {
             var center = new Point(b.X, b.Y);
+            var isGuide = b.Icon is CenterIcon.Guide or CenterIcon.Home;
+            var isBack = b.Icon is CenterIcon.View or CenterIcon.Create or CenterIcon.Minus ||
+                         (b.Icon == CenterIcon.None && b.X < ViewW / 2);
+            var isStart = b.Icon is CenterIcon.Menu or CenterIcon.Options or CenterIcon.Plus ||
+                          (b.Icon == CenterIcon.None && b.X > ViewW / 2);
+            var active = (isGuide && guide) || (isBack && back) || (isStart && start);
+
             if (b.Icon == CenterIcon.Guide && layout.GuideSilver)
             {
-                dc.DrawEllipse(SilverOrb, Pen(edge, 1.4), center, b.W / 2, b.H / 2);
-                DrawLetter(dc, "X", center, b.H * 0.5, XboxGreen);
+                dc.DrawEllipse(active ? pressed : SilverOrb, Pen(edge, 1.4), center, b.W / 2, b.H / 2);
+                DrawLetter(dc, "X", center, b.H * 0.5, active ? pressedInk : XboxGreen);
                 continue;
             }
 
             if (b.Icon == CenterIcon.Guide && GamepadModels.IsXbox(Model))
             {
-                dc.DrawEllipse(button, Pen(edge, 1.1), center, b.W / 2, b.H / 2);
-                DrawLetter(dc, "X", center, b.H * 0.55, ink);
+                dc.DrawEllipse(active ? pressed : button, Pen(edge, 1.1), center, b.W / 2, b.H / 2);
+                DrawLetter(dc, "X", center, b.H * 0.55, active ? pressedInk : ink);
                 continue;
             }
 
             var rx = b.Icon == CenterIcon.Capture ? 3 : Math.Min(b.W, b.H) / 2;
             var rect = new RectangleGeometry(new Rect(b.X - b.W / 2, b.Y - b.H / 2, b.W, b.H), rx, rx);
-            dc.DrawGeometry(button, Pen(edge, 1.1), rect);
+            dc.DrawGeometry(active ? pressed : button, Pen(edge, 1.1), rect);
             if (b.Icon == CenterIcon.None || b.Icon is CenterIcon.Create or CenterIcon.Options or CenterIcon.Mute) continue;
 
             dc.PushTransform(new TranslateTransform(b.X, b.Y));
-            var iconPen = Pen(inkSoft, 1.1);
+            var iconInk = active ? pressedInk : inkSoft;
+            var iconPen = Pen(iconInk, 1.1);
             switch (b.Icon)
             {
                 case CenterIcon.View:
@@ -331,15 +487,15 @@ public sealed class ControllerArtwork : FrameworkElement
                     dc.DrawEllipse(null, iconPen, new Point(0, 0), 2.6, 2.6);
                     break;
                 case CenterIcon.Minus:
-                    dc.DrawLine(Pen(inkSoft, 1.6), new Point(-3, 0), new Point(3, 0));
+                    dc.DrawLine(Pen(iconInk, 1.6), new Point(-3, 0), new Point(3, 0));
                     break;
                 case CenterIcon.Plus:
-                    var plus = Pen(inkSoft, 1.6);
+                    var plus = Pen(iconInk, 1.6);
                     dc.DrawLine(plus, new Point(-3, 0), new Point(3, 0));
                     dc.DrawLine(plus, new Point(0, -3), new Point(0, 3));
                     break;
                 case CenterIcon.Guide:
-                    dc.DrawEllipse(null, Pen(inkSoft, 1.5), new Point(0, 0), b.W * 0.26, b.W * 0.26);
+                    dc.DrawEllipse(null, Pen(iconInk, 1.5), new Point(0, 0), b.W * 0.26, b.W * 0.26);
                     break;
             }
             dc.Pop();

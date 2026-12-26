@@ -54,20 +54,6 @@ public sealed class HidCard
     public string Subtitle { get; init; } = "";
 }
 
-public sealed class ButtonIndicator : ObservableObject
-{
-    private bool _isPressed;
-
-    public string Label { get; init; } = "";
-    public int Mask { get; init; }
-
-    public bool IsPressed
-    {
-        get => _isPressed;
-        set => SetProperty(ref _isPressed, value);
-    }
-}
-
 public sealed class RemapOption
 {
     public string Value { get; init; } = "";
@@ -196,24 +182,6 @@ public sealed class KeyBindingRow : ObservableObject
 
 public sealed class ControllersViewModel : ObservableObject
 {
-    private static readonly (string Label, int Mask)[] ButtonMap =
-    [
-        ("A", 0x1000),
-        ("B", 0x2000),
-        ("X", 0x4000),
-        ("Y", 0x8000),
-        ("LB", 0x0100),
-        ("RB", 0x0200),
-        ("Back", 0x0020),
-        ("Start", 0x0010),
-        ("L3", 0x0040),
-        ("R3", 0x0080),
-        ("D-up", 0x0001),
-        ("D-down", 0x0002),
-        ("D-left", 0x0004),
-        ("D-right", 0x0008),
-    ];
-
     private static readonly Dictionary<string, string> RemapLabels = new(StringComparer.Ordinal)
     {
         ["a"] = "A",
@@ -261,14 +229,16 @@ public sealed class ControllersViewModel : ObservableObject
     private bool _testConnected;
     private string _testTitle = "Controller test";
     private string _testStatus = "Press buttons and move the sticks. Everything you do appears here.";
+    private DiagControllerItem? _testInfo;
     private string _pollingText = "";
     private string _packetText = "";
     private bool _measuring;
     private int? _measureSlot;
-    private double _leftStickX = 70;
-    private double _leftStickY = 70;
-    private double _rightStickX = 70;
-    private double _rightStickY = 70;
+    private int _buttons;
+    private double _leftStickX;
+    private double _leftStickY;
+    private double _rightStickX;
+    private double _rightStickY;
     private int _leftTrigger;
     private int _rightTrigger;
     private bool _guidePressed;
@@ -282,6 +252,10 @@ public sealed class ControllersViewModel : ObservableObject
     private double _touch0Y;
     private double _touch1X;
     private double _touch1Y;
+    private double _padTouch0X;
+    private double _padTouch0Y;
+    private double _padTouch1X;
+    private double _padTouch1Y;
     private string _touchpadNow = "";
     private string _leftNow = "";
     private string _rightNow = "";
@@ -297,9 +271,6 @@ public sealed class ControllersViewModel : ObservableObject
         _remapOptions = [.. GamepadTuningData.Buttons.Select(b => new RemapOption { Value = b, Label = RemapLabels[b] })];
         _remapOptions.Add(new RemapOption { Value = "off", Label = "Off" });
         _slotOptions = [.. Enumerable.Range(0, 4).Select(s => new SlotOption { Value = s, Label = $"Slot {s + 1}" })];
-
-        foreach (var (label, mask) in ButtonMap)
-            Buttons.Add(new ButtonIndicator { Label = label, Mask = mask });
 
         foreach (var button in GamepadTuningData.Buttons)
         {
@@ -345,7 +316,6 @@ public sealed class ControllersViewModel : ObservableObject
 
     public ObservableCollection<ControllerCard> Controllers { get; } = [];
     public ObservableCollection<HidCard> HidGamepads { get; } = [];
-    public ObservableCollection<ButtonIndicator> Buttons { get; } = [];
     public ObservableCollection<RemapRow> RemapRows { get; } = [];
     public ObservableCollection<PlayerOrderRow> PlayerOrderRows { get; } = [];
     public ObservableCollection<KeyBindingRow> KeyRows { get; } = [];
@@ -464,6 +434,9 @@ public sealed class ControllersViewModel : ObservableObject
     public bool HasPollingText => _pollingText.Length > 0;
     public string PacketText { get => _packetText; private set { if (SetProperty(ref _packetText, value)) OnPropertyChanged(nameof(HasPacketText)); } }
     public bool HasPacketText => _packetText.Length > 0;
+    public DiagControllerItem? TestInfo { get => _testInfo; private set { if (SetProperty(ref _testInfo, value)) OnPropertyChanged(nameof(TestModel)); } }
+    public GamepadModel TestModel => _testInfo?.Model ?? GamepadModel.Generic;
+    public int Buttons { get => _buttons; private set => SetProperty(ref _buttons, value); }
     public double LeftStickX { get => _leftStickX; private set => SetProperty(ref _leftStickX, value); }
     public double LeftStickY { get => _leftStickY; private set => SetProperty(ref _leftStickY, value); }
     public double RightStickX { get => _rightStickX; private set => SetProperty(ref _rightStickX, value); }
@@ -479,6 +452,10 @@ public sealed class ControllersViewModel : ObservableObject
     public double Touch0Y { get => _touch0Y; private set => SetProperty(ref _touch0Y, value); }
     public double Touch1X { get => _touch1X; private set => SetProperty(ref _touch1X, value); }
     public double Touch1Y { get => _touch1Y; private set => SetProperty(ref _touch1Y, value); }
+    public double PadTouch0X { get => _padTouch0X; private set => SetProperty(ref _padTouch0X, value); }
+    public double PadTouch0Y { get => _padTouch0Y; private set => SetProperty(ref _padTouch0Y, value); }
+    public double PadTouch1X { get => _padTouch1X; private set => SetProperty(ref _padTouch1X, value); }
+    public double PadTouch1Y { get => _padTouch1Y; private set => SetProperty(ref _padTouch1Y, value); }
     public string TouchpadNow { get => _touchpadNow; private set => SetProperty(ref _touchpadNow, value); }
 
     public bool CanMeasure => _testing && !_measuring;
@@ -670,6 +647,8 @@ public sealed class ControllersViewModel : ObservableObject
             });
         }
 
+        if (_testing && _selectedSlot is not null) RefreshTestInfo();
+
         OnPropertyChanged(nameof(HasControllers));
         OnPropertyChanged(nameof(HasConnectedControllers));
         OnPropertyChanged(nameof(ShowEmptyState));
@@ -714,7 +693,7 @@ public sealed class ControllersViewModel : ObservableObject
             _selectedSlot = slot;
             _testing = true;
             _testConnected = true;
-            _testTitle = $"Controller test — Slot {slot + 1}";
+            _testTitle = "Controller test";
             _testStatus = "Press buttons and move the sticks. Everything you do appears here.";
             _pollingText = "";
             _packetText = "";
@@ -724,6 +703,7 @@ public sealed class ControllersViewModel : ObservableObject
             _rightNow = "";
             _triggerNow = "";
             ResetVisuals();
+            RefreshTestInfo();
             OnPropertyChanged(nameof(Testing));
             OnPropertyChanged(nameof(ShowTestPanel));
             OnPropertyChanged(nameof(TestConnected));
@@ -762,6 +742,7 @@ public sealed class ControllersViewModel : ObservableObject
         }
         _testConnected = false;
         _testTitle = "Controller test";
+        TestInfo = null;
         _testStatus = "Press buttons and move the sticks. Everything you do appears here.";
         _pollingText = "";
         _packetText = "";
@@ -791,6 +772,46 @@ public sealed class ControllersViewModel : ObservableObject
         MeasurePollingRateCommand.RaiseCanExecuteChanged();
     }
 
+    private ResolvedController? ResolveController(int slot)
+    {
+        if (_controllers.Count == 0 && _bridged.Count == 0) return null;
+        var list = new ControllerList
+        {
+            Controllers = _controllers,
+            HidGamepads = [.. _hidGamepads],
+            Bridged = [.. _bridged],
+        };
+        return GamepadModels.Resolve(list).FirstOrDefault(c => c.Slot == slot && c.Connected);
+    }
+
+    private void RefreshTestInfo()
+    {
+        if (_selectedSlot is not int slot)
+        {
+            TestInfo = null;
+            return;
+        }
+        var resolved = ResolveController(slot);
+        if (resolved is null)
+        {
+            TestInfo = new DiagControllerItem
+            {
+                Slot = slot,
+                Model = GamepadModel.Generic,
+                Title = "Controller test",
+                Subtitle = "",
+                Badges = [],
+                TransportLabel = "",
+                HasTransport = false,
+            };
+            TestTitle = "Controller test";
+            return;
+        }
+        var info = DiagControllerItem.From(resolved);
+        TestInfo = info;
+        TestTitle = info.Title;
+    }
+
     private void ApplyState(ControllerState state)
     {
         if (!_testing || state.Slot != _selectedSlot) return;
@@ -805,26 +826,24 @@ public sealed class ControllersViewModel : ObservableObject
             return;
         }
         TestStatus = "Live";
-        ApplyTouchpad(state.Touchpad);
-        var leftTrigger = Math.Clamp(state.LeftTrigger ?? 0, 0, 255);
-        var rightTrigger = Math.Clamp(state.RightTrigger ?? 0, 0, 255);
+        var visual = ControllerVisualState.From(state);
+        LeftTrigger = visual.LeftTrigger;
+        RightTrigger = visual.RightTrigger;
+        LeftStickX = visual.LeftStickX;
+        LeftStickY = visual.LeftStickY;
+        RightStickX = visual.RightStickX;
+        RightStickY = visual.RightStickY;
+        Buttons = visual.Buttons;
+        GuidePressed = visual.Guide;
+        ApplyTouchpad(state.Touchpad, visual);
         var lx = Math.Clamp(state.ThumbLX ?? 0, -32768, 32767);
         var ly = Math.Clamp(state.ThumbLY ?? 0, -32768, 32767);
         var rx = Math.Clamp(state.ThumbRX ?? 0, -32768, 32767);
         var ry = Math.Clamp(state.ThumbRY ?? 0, -32768, 32767);
-        LeftTrigger = leftTrigger;
-        RightTrigger = rightTrigger;
-        LeftStickX = 70 + lx / 32767.0 * 52;
-        LeftStickY = 70 - ly / 32767.0 * 52;
-        RightStickX = 70 + rx / 32767.0 * 52;
-        RightStickY = 70 - ry / 32767.0 * 52;
-        var bits = state.Buttons ?? 0;
-        foreach (var button in Buttons) button.IsPressed = (bits & button.Mask) != 0;
-        GuidePressed = state.Guide ?? false;
         PacketText = state.Packet is int packet ? $"Updates: {packet}" : "";
         LeftNow = $"Now: {GamepadTuningData.StickPercent(lx, ly)}%";
         RightNow = $"Now: {GamepadTuningData.StickPercent(rx, ry)}%";
-        TriggerNow = $"Now: {(int)Math.Round(Math.Max(leftTrigger, rightTrigger) / 255.0 * 100)}%";
+        TriggerNow = $"Now: {(int)Math.Round(Math.Max(visual.LeftTrigger, visual.RightTrigger) / 255.0 * 100)}%";
     }
 
     private async Task MeasurePollingAsync()
@@ -870,7 +889,7 @@ public sealed class ControllersViewModel : ObservableObject
         MeasurePollingRateCommand.RaiseCanExecuteChanged();
     }
 
-    private void ApplyTouchpad(TouchpadState? touchpad)
+    private void ApplyTouchpad(TouchpadState? touchpad, ControllerVisualState visual)
     {
         if (touchpad is null)
         {
@@ -882,14 +901,18 @@ public sealed class ControllersViewModel : ObservableObject
         var contacts = touchpad.Contacts ?? [];
         var first = contacts.Count > 0 ? contacts[0] : null;
         var second = contacts.Count > 1 ? contacts[1] : null;
-        HasTouchpad = true;
-        TouchpadClick = touchpad.Click;
-        Touch0Active = first?.Active == true;
-        Touch1Active = second?.Active == true;
-        Touch0X = first is null ? 0 : Math.Clamp(first.X / (double)width, 0, 1) * TouchpadCanvasWidth;
-        Touch0Y = first is null ? 0 : Math.Clamp(first.Y / (double)height, 0, 1) * TouchpadCanvasHeight;
-        Touch1X = second is null ? 0 : Math.Clamp(second.X / (double)width, 0, 1) * TouchpadCanvasWidth;
-        Touch1Y = second is null ? 0 : Math.Clamp(second.Y / (double)height, 0, 1) * TouchpadCanvasHeight;
+        HasTouchpad = visual.HasTouchpad;
+        TouchpadClick = visual.TouchpadClick;
+        Touch0Active = visual.Touch0Active;
+        Touch1Active = visual.Touch1Active;
+        Touch0X = visual.Touch0X * TouchpadCanvasWidth;
+        Touch0Y = visual.Touch0Y * TouchpadCanvasHeight;
+        Touch1X = visual.Touch1X * TouchpadCanvasWidth;
+        Touch1Y = visual.Touch1Y * TouchpadCanvasHeight;
+        PadTouch0X = visual.Touch0X;
+        PadTouch0Y = visual.Touch0Y;
+        PadTouch1X = visual.Touch1X;
+        PadTouch1Y = visual.Touch1Y;
         var parts = new List<string>(2);
         if (first?.Active == true) parts.Add($"Contact {first.Id + 1}: {first.X}, {first.Y}");
         if (second?.Active == true) parts.Add($"Contact {second.Id + 1}: {second.X}, {second.Y}");
@@ -907,20 +930,24 @@ public sealed class ControllersViewModel : ObservableObject
         Touch0Y = 0;
         Touch1X = 0;
         Touch1Y = 0;
+        PadTouch0X = 0;
+        PadTouch0Y = 0;
+        PadTouch1X = 0;
+        PadTouch1Y = 0;
         TouchpadNow = "";
     }
 
     private void ResetVisuals()
     {
+        Buttons = 0;
         LeftTrigger = 0;
         RightTrigger = 0;
-        LeftStickX = 70;
-        LeftStickY = 70;
-        RightStickX = 70;
-        RightStickY = 70;
+        LeftStickX = 0;
+        LeftStickY = 0;
+        RightStickX = 0;
+        RightStickY = 0;
         GuidePressed = false;
         ResetTouchpad();
-        foreach (var button in Buttons) button.IsPressed = false;
     }
 
     // ----- tuning handlers -------------------------------------------------------------

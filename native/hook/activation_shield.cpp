@@ -188,7 +188,13 @@ LRESULT CALLBACK ShieldProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (IsActive(proto::kFeatureBlockMouse)) {
     if (msg == WM_MOUSEACTIVATE) {
       Count(g_counters.blockedMouse);
-      return MA_NOACTIVATEANDEAT;  // do not activate, and discard the click
+      // Return MA_NOACTIVATE, not MA_NOACTIVATEANDEAT: GetMessage sends WM_MOUSEACTIVATE
+      // before delivering a queued mouse message, and eating it there makes GetMessage
+      // keep blocking. The game's UI thread pumps messages while holding its state lock,
+      // so a held, stationary mouse button would freeze the whole game. The click is
+      // still hidden: queued mouse messages become WM_NULL in input_block.cpp and sent
+      // mouse messages are swallowed below.
+      return MA_NOACTIVATE;
     }
     if (msg == WM_SETCURSOR) return callDefault();  // the game must not hide the shared cursor
     if (IsMouseMessage(msg)) {
