@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, it } from 'node:test'
+import { loadProduct } from './product.mjs'
 import { nextVersion } from './release-version.mjs'
 
 const script = resolve(import.meta.dirname, 'release-version.mjs')
@@ -37,11 +38,13 @@ describe('nextVersion', () => {
 
 describe('release-version CLI', () => {
   it('prints the next version for the stdin tag list', () => {
+    const product = loadProduct()
+    const tags = ['v0.1.0', 'v0.1.1']
     const result = spawnSync(process.execPath, [script], {
-      input: 'v0.1.0\nv0.1.1\n',
+      input: tags.join('\n') + '\n',
       encoding: 'utf8',
     })
     assert.equal(result.status, 0)
-    assert.equal(result.stdout, '0.1.2')
+    assert.equal(result.stdout, nextVersion(product.version, tags))
   })
 })
