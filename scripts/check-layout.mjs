@@ -217,8 +217,7 @@ for (const viewport of viewports) {
     } catch (error) {
       failures++
       console.error(`${viewport.width}px: walk failed: ${error.message.split('\n')[0]}`)
-      if (shotsDir)
-        await page.screenshot({ path: join(shotsDir, `failed-${viewport.width}.png`) })
+      if (shotsDir) await page.screenshot({ path: join(shotsDir, `failed-${viewport.width}.png`) })
     }
     await app.close()
   }
