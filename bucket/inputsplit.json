@@ -1,13 +1,13 @@
 {
-  "version": "0.1.32",
+  "version": "0.1.33",
   "description": "Play on the TV with a controller while someone else keeps working on the same Windows PC.",
   "homepage": "https://github.com/narkotrxll/InputSplit",
   "license": "MIT",
   "notes": "Installed copies update themselves from Settings > Updates; you can turn that off there.",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Turtlesv3/InputSplit/releases/download/v0.1.32/InputSplit-Desktop-0.1.32-win-x64.zip",
-      "hash": "566c7b961ec9c47e9af17cad16dba8ce8c1834d91c3220d8a6499f359a6842c3"
+      "url": "https://github.com/Turtlesv3/InputSplit/releases/download/v0.1.33/InputSplit-Desktop-0.1.33-win-x64.zip",
+      "hash": "68d7ef31485a947ef7ac081c32ea30ca118406c50ee078c0ba5477b66bbe2a9a"
     }
   },
   "bin": "InputSplit.exe",
