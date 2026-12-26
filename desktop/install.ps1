@@ -4,8 +4,10 @@
     Installs the InputSplit desktop shell for the current user.
 
 .DESCRIPTION
-    Copies the files next to this script to %LOCALAPPDATA%\Programs\<installDirName>,
-    creates Desktop and Start Menu shortcuts and writes the per-user uninstall entry.
+    Copies the app, product.json, uninstall.ps1, LICENSE and THIRD_PARTY_NOTICES.md to
+    %LOCALAPPDATA%\Programs\<installDirName>, creates Desktop and Start Menu shortcuts
+    and writes the per-user uninstall entry. The installer scripts themselves stay only
+    in the extracted release folder.
 
     Run from the extracted release zip:
         powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
@@ -59,10 +61,20 @@ if (-not ($source.TrimEnd('\') -ieq $InstallDir.TrimEnd('\'))) {
 
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Write-Host "==> Copying $($meta.name) to $InstallDir" -ForegroundColor Cyan
-    $robo = Start-Process -FilePath 'robocopy' -ArgumentList @(
-        "`"$source`"", "`"$InstallDir`"", '/E', '/IS', '/IT', '/R:3', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'
-    ) -Wait -PassThru -WindowStyle Hidden
-    if ($robo.ExitCode -ge 8) { throw "Copying files failed (robocopy exit code $($robo.ExitCode))." }
+    $installFiles = @($exeName, 'product.json', 'uninstall.ps1', 'LICENSE', 'THIRD_PARTY_NOTICES.md')
+    foreach ($name in $installFiles) {
+        $src = Join-Path $source $name
+        if (-not (Test-Path -LiteralPath $src)) {
+            if ($name -in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) { continue }
+            throw "Missing $name next to install.ps1."
+        }
+        Copy-Item -LiteralPath $src -Destination (Join-Path $InstallDir $name) -Force
+    }
+    # Older installers copied the installer itself into the install folder.
+    foreach ($obsolete in @('install.ps1', 'install.cmd')) {
+        $path = Join-Path $InstallDir $obsolete
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
 }
 
 $exe = Join-Path $InstallDir $exeName

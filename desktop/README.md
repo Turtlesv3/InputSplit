@@ -69,8 +69,9 @@ Extract the release zip and run `install.cmd` (or
 `powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1`). It:
 
 1. stops a running installed copy of InputSplit, if any;
-2. copies the extracted files to `%LOCALAPPDATA%\Programs\InputSplit-Desktop`
-   (`installDirName` in `product.json`);
+2. copies `InputSplit.exe`, `product.json`, `uninstall.ps1`, `LICENSE` and
+   `THIRD_PARTY_NOTICES.md` to `%LOCALAPPDATA%\Programs\InputSplit-Desktop`
+   (`installDirName` in `product.json`), leaving the installer scripts in the extracted folder;
 3. creates Desktop and Start Menu shortcuts and the per-user `Settings › Apps` entry
    (uninstall GUID from `product.json`);
 4. starts `InputSplit.exe` unless `-NoLaunch` is passed. `-InstallDir` overrides the target and

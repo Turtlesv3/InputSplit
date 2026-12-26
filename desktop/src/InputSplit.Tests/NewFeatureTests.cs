@@ -463,6 +463,7 @@ internal static class NewFeatureTests
         t.Check(script.Contains("Wait-Process -Id 4321", StringComparison.Ordinal), "script waits for the app pid");
         t.Check(script.Contains("'C:\\Install''s Dir'", StringComparison.Ordinal), "single quotes escaped in paths");
         t.Check(script.Contains("robocopy", StringComparison.Ordinal), "script copies staged files");
+        t.Check(script.Contains("/XF install.ps1 install.cmd", StringComparison.Ordinal), "update does not copy the installer scripts into the install folder");
         t.Check(script.Contains($"Start-Process -FilePath 'C:\\Install''s Dir\\{ProductInfo.AppExeName}'", StringComparison.Ordinal), "script starts the new version");
         try { Directory.Delete(staging, true); } catch (IOException) { }
         try { File.Delete(scriptPath); } catch (IOException) { }

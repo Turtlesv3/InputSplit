@@ -45,7 +45,7 @@ public static class UpdateInstaller
             Start-Sleep -Milliseconds 500
             $source = __STAGE__
             $dest = __INSTALL__
-            & robocopy $source $dest /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+            & robocopy $source $dest /E /IS /IT /XF install.ps1 install.cmd /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { exit 1 }
             Remove-Item -LiteralPath $source -Recurse -Force
             Start-Process -FilePath __EXE__
