@@ -18,9 +18,12 @@ and limitations.
 - **Backup and support:** export/import profiles, person-level settings and play time, and
   **Report a problem** which saves a redacted diagnostics report and opens a prefilled GitHub
   issue.
-- **Packaging:** self-contained `InputSplit-Desktop-<version>-win-x64.zip` with
-  `install.ps1`/`install.cmd`/`uninstall.ps1`, a per-user install in
-  `%LOCALAPPDATA%\Programs\InputSplit-Desktop`, and generated Scoop and winget manifests.
+- **Packaging:** one self-contained single-file `InputSplit.exe` (WPF shell, .NET runtime,
+  helper, pad CLI and hook DLLs embedded; native files extracted to
+  `%LOCALAPPDATA%\InputSplit\native\<version>`), shipped in
+  `InputSplit-Desktop-<version>-win-x64.zip` with `install.ps1`/`install.cmd`/`uninstall.ps1`,
+  a per-user install in `%LOCALAPPDATA%\Programs\InputSplit-Desktop`, and generated Scoop
+  and winget manifests.
 - **Native helper** (`inputsplit-helper.exe`): window, controller, HID and display discovery,
   anti-cheat refusal, injection, per-game session management, emergency hotkey
   (`Ctrl+Alt+Shift+Q`, read from `product.json`) and the control pipe for virtual pads

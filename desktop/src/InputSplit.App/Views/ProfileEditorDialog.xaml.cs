@@ -37,7 +37,7 @@ public partial class ProfileEditorDialog : Window
     private string? _exePath;
     private int? _controllerSlot;
     private string? _displayId;
-    private List<ControllerInfo> _controllers = [];
+    private List<ResolvedController> _controllers = [];
     private List<DisplayInfo> _displays = [];
     private bool _initializing = true;
     private bool _saving;
@@ -144,7 +144,7 @@ public partial class ProfileEditorDialog : Window
             var controllersTask = _host.Helper.RequestAsync<ControllerList>("listControllers");
             var displaysTask = _host.Helper.RequestAsync<DisplayList>("listDisplays");
             await Task.WhenAll(controllersTask, displaysTask);
-            _controllers = controllersTask.Result.Controllers;
+            _controllers = GamepadModels.Resolve(controllersTask.Result);
             _displays = displaysTask.Result.Displays;
         }
         catch (HelperException)
@@ -171,9 +171,7 @@ public partial class ProfileEditorDialog : Window
         {
             var controller = _controllers.FirstOrDefault(c => c.Slot == slot);
             var connected = controller?.Connected ?? false;
-            var subtitle = connected
-                ? $"{FeatureCatalog.KindLabel(controller!.Kind)} · {(controller.Wireless == true ? "Wireless" : "Wired")}"
-                : "Not connected";
+            var subtitle = connected ? ControllerLabels.Summary(controller!) : "Not connected";
             _controllerChoices.Add(new ProfileChoice
             {
                 Key = slot,

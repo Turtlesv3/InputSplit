@@ -659,5 +659,30 @@ internal static class ModelTests
         {
             Environment.SetEnvironmentVariable("INPUTSPLIT_HELPER_PATH", previous);
         }
+
+        if (!NativePaths.HasEmbeddedNative())
+        {
+            t.Check(true, "no embedded native files in this build (skipped)");
+            return;
+        }
+        var cache = t.TempDir();
+        var extracted = NativePaths.ExtractEmbeddedNative(cache);
+        t.Eq(extracted, cache, "embedded native extracts to the requested directory");
+        foreach (var name in NativePaths.NativeFileNames)
+        {
+            var path = Path.Combine(cache, name);
+            t.Check(File.Exists(path) && new FileInfo(path).Length > 0, $"embedded {name} extracted non-empty");
+        }
+        File.WriteAllBytes(Path.Combine(cache, NativePaths.HelperExeName), [1, 2, 3]);
+        NativePaths.ExtractEmbeddedNative(cache);
+        t.Check(new FileInfo(Path.Combine(cache, NativePaths.HelperExeName)).Length > 3, "changed native file is re-extracted");
+        var resolved = NativePaths.FindHelperExecutable();
+        t.Check(resolved is not null && File.Exists(resolved), "FindHelperExecutable yields an existing helper");
+        if (resolved is not null)
+        {
+            var helperDir = Path.GetDirectoryName(resolved)!;
+            t.Check(File.Exists(Path.Combine(helperDir, NativePaths.HookDll64Name)), "64-bit hook DLL sits next to the helper");
+            t.Check(File.Exists(Path.Combine(helperDir, NativePaths.HookDll32Name)), "32-bit hook DLL sits next to the helper");
+        }
     }
 }

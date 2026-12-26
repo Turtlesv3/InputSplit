@@ -1,8 +1,10 @@
 # Package manager manifests
 
 All manifests are generated from `product.json` and the release asset
-`InputSplit-Desktop-<version>-win-x64.zip` (a zip with `InputSplit.exe` at its root,
-`native/*`, `install.ps1`/`install.cmd`/`uninstall.ps1` and `product.json`).
+`InputSplit-Desktop-<version>-win-x64.zip` (a zip with the single self-contained
+`InputSplit.exe` at its root, `install.ps1`/`install.cmd`/`uninstall.ps1`, `product.json`,
+`LICENSE` and `THIRD_PARTY_NOTICES.md`). The helper, pad CLI and hook DLLs are embedded in
+the executable and extracted to `%LOCALAPPDATA%\InputSplit\native\<version>` on launch.
 
 - `../bucket/inputsplit.json` makes this repository a [Scoop](https://scoop.sh) bucket:
   `scoop bucket add inputsplit https://github.com/narkotrxll/InputSplit`, then

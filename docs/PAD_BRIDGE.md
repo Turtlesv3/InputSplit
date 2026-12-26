@@ -44,14 +44,15 @@ Two entry points exist:
   methods require the caller (or an explicit `ownerPid`) to match the pad's owner. Request
   lines are capped at 1 MiB (`invalidRequest` above that) and at most 16 connections are
   served at once.
-- **`inputsplit-pad.exe`** — a small CLI wrapper around the control pipe, shipped next
-  to `inputsplit-helper.exe` (`native\inputsplit-pad.exe` in the installed app). Run
+- **`inputsplit-pad.exe`** — a small CLI wrapper around the control pipe, embedded in
+  the app and extracted next to `inputsplit-helper.exe` under
+  `%LOCALAPPDATA%\InputSplit\native\<version>\inputsplit-pad.exe`. Run
   `inputsplit-pad --help` for the full option list.
 
 ### Quick start
 
 ```powershell
-$cli = "$env:LOCALAPPDATA\Programs\InputSplit-Desktop\native\inputsplit-pad.exe"
+$cli = (Get-ChildItem "$env:LOCALAPPDATA\InputSplit\native" | Sort-Object Name | Select-Object -Last 1 | ForEach-Object { Join-Path $_.FullName 'inputsplit-pad.exe' })
 
 # A virtual pad owned by this shell. In an agent, point --owner-pid (or the
 # INPUTSPLIT_PAD_OWNER_PID environment variable) at a long-lived process you control.

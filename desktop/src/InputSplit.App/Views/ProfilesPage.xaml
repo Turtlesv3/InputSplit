@@ -124,6 +124,16 @@
                                         <TextBlock Text="{Binding ProtectionsBadge}" Style="{StaticResource ProfileBadgeText}"
                                                    Foreground="{DynamicResource AccentBrush}" />
                                     </Border>
+                                    <Border Style="{StaticResource ProfileBadge}" Background="{DynamicResource SuccessSoftBrush}"
+                                            BorderBrush="{DynamicResource SuccessBrush}"
+                                            Visibility="{Binding GameRunning, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}"
+                                                     VerticalAlignment="Center" Margin="0,0,5,0" />
+                                            <TextBlock Text="Running" Style="{StaticResource ProfileBadgeText}"
+                                                       Foreground="{DynamicResource SuccessBrush}" />
+                                        </StackPanel>
+                                    </Border>
                                 </WrapPanel>
 
                                 <!-- Footer: last used + apply -->
@@ -136,8 +146,8 @@
                                     <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Padding="14,7" FontSize="12.5"
                                             Command="{Binding DataContext.ApplyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}"
-                                            IsEnabled="{Binding DataContext.CanApply, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            ToolTip="{Binding DataContext.ApplyHint, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            IsEnabled="{Binding CanApply}"
+                                            ToolTip="{Binding ApplyHint}"
                                             ToolTipService.ShowOnDisabled="True"
                                             AutomationProperties.Name="{Binding Name}">
                                         <StackPanel Orientation="Horizontal">

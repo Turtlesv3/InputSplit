@@ -11,4 +11,17 @@
     <InternalsVisibleTo Include="InputSplit.Tests" />
   </ItemGroup>
 
+  <!-- Native helper, pad CLI and hook DLLs are embedded so a single-file publish is one
+       self-contained InputSplit.exe; NativePaths extracts them to the per-user cache. -->
+  <PropertyGroup>
+    <NativeArtifactDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\resources\native'))</NativeArtifactDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(NativeArtifactDirectory)\$(ProductHelperExe)" LogicalName="InputSplit.Core.Native.$(ProductHelperExe)" Condition="Exists('$(NativeArtifactDirectory)\$(ProductHelperExe)')" />
+    <EmbeddedResource Include="$(NativeArtifactDirectory)\$(ProductPadExe)" LogicalName="InputSplit.Core.Native.$(ProductPadExe)" Condition="Exists('$(NativeArtifactDirectory)\$(ProductPadExe)')" />
+    <EmbeddedResource Include="$(NativeArtifactDirectory)\$(ProductHookDll64)" LogicalName="InputSplit.Core.Native.$(ProductHookDll64)" Condition="Exists('$(NativeArtifactDirectory)\$(ProductHookDll64)')" />
+    <EmbeddedResource Include="$(NativeArtifactDirectory)\$(ProductHookDll32)" LogicalName="InputSplit.Core.Native.$(ProductHookDll32)" Condition="Exists('$(NativeArtifactDirectory)\$(ProductHookDll32)')" />
+  </ItemGroup>
+
 </Project>

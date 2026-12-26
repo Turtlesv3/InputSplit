@@ -12,6 +12,7 @@ extern "C" {
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -71,6 +72,8 @@ struct SlotInfo {
 
 std::mutex g_mutex;
 std::condition_variable g_wake;
+std::condition_variable g_presenceDone;
+uint64_t g_presenceEpoch = 0;  // completed presence passes; List waits for the next one
 SlotInfo g_slots[XUSER_MAX_COUNT];
 struct HidPad {
   WORD vendorId;
@@ -459,6 +462,8 @@ void Run() {
       if (changed) SendEvent("controllersChanged", SnapshotLocked());
       nextPresenceCheck = now + (g_anyPad ? kPresenceActiveInterval : kPresenceIdleInterval);
       if (withBattery) nextBatteryCheck = now + std::chrono::seconds(15);
+      ++g_presenceEpoch;
+      g_presenceDone.notify_all();
     }
 
     // Test stream for the Controllers page: ~60 Hz, only while requested.
@@ -541,13 +546,20 @@ void ControllerMonitor::Stop() {
 }
 
 Json ControllerMonitor::List() {
+  uint64_t target = 0;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_running) return Json{{"controllers", Json::array()}};
+    target = g_presenceEpoch + 1;
     g_refreshRequested.store(true);
   }
   g_wake.notify_all();
-  std::lock_guard<std::mutex> lock(g_mutex);
+  std::unique_lock<std::mutex> lock(g_mutex);
+  if (!g_running) return Json{{"controllers", Json::array()}};
+  // Wait for the monitor thread to finish a pass that started after this request, so the
+  // snapshot never carries the previous (possibly disconnected) slot state.
+  g_presenceDone.wait_for(lock, std::chrono::seconds(3),
+                          [target] { return !g_running || g_presenceEpoch >= target; });
   if (!g_running) return Json{{"controllers", Json::array()}};
   return SnapshotLocked();
 }
@@ -566,10 +578,13 @@ bool ControllerMonitor::SlotConnected(int slot) {
 }
 
 void ControllerMonitor::MarkChanged() {
-  std::lock_guard<std::mutex> lock(g_mutex);
-  g_anyPad = AnyPadLocked();
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_anyPad = AnyPadLocked();
+    g_refreshRequested.store(true);
+    SendEvent("controllersChanged", SnapshotLocked());
+  }
   g_wake.notify_all();
-  SendEvent("controllersChanged", SnapshotLocked());
 }
 
 void ControllerMonitor::MeasurePollingRate(int slot) {

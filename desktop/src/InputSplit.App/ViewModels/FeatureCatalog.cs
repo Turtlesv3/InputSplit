@@ -295,19 +295,7 @@ public static class FeatureCatalog
         _ => reason ?? "",
     };
 
-    public static string KindLabel(string? kind) => kind switch
-    {
-        "gamepad" => "Xbox controller",
-        "wheel" => "Racing wheel",
-        "arcadeStick" => "Arcade stick",
-        "flightStick" => "Flight stick",
-        "dancePad" => "Dance pad",
-        "guitar" => "Guitar",
-        "drumKit" => "Drum kit",
-        "arcadePad" => "Arcade pad",
-        "unknown" => "Controller",
-        _ => string.IsNullOrEmpty(kind) ? "Controller" : kind!,
-    };
+    public static string KindLabel(string? kind) => ControllerLabels.KindName(kind);
 
     public static string HintLabel(string hint) => hint switch
     {

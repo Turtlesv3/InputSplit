@@ -37,7 +37,7 @@ public partial class OnboardingDialog : Window
     private int _step;
     private bool _finished;
     private bool _buildingDisplays;
-    private List<ControllerInfo> _controllers = [];
+    private List<ResolvedController> _controllers = [];
     private List<DisplayInfo> _displays = [];
     private int? _testedSlot;
     private int? _confirmedSlot;
@@ -216,7 +216,7 @@ public partial class OnboardingDialog : Window
         try
         {
             var list = await _host.Helper.RequestAsync<ControllerList>("listControllers");
-            _controllers = list.Controllers;
+            _controllers = GamepadModels.Resolve(list);
         }
         catch (HelperException)
         {
@@ -247,7 +247,7 @@ public partial class OnboardingDialog : Window
             });
             content.Children.Add(new TextBlock
             {
-                Text = $"Slot {controller.Slot + 1} · {FeatureCatalog.KindLabel(controller.Kind)}",
+                Text = $"Slot {controller.Slot + 1} · {ControllerLabels.Name(controller)}",
                 FontSize = 12.5,
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = selected ? accent : (Brush)FindResource("TextBrush"),
@@ -382,7 +382,7 @@ public partial class OnboardingDialog : Window
     private async Task HandleControllersChangedAsync(ControllerList list)
     {
         if (_step != 2) return;
-        _controllers = list.Controllers;
+        _controllers = GamepadModels.Resolve(list);
         BuildControllerButtons();
         UpdateControllerUi();
         if (_testedSlot is null || _controllers.All(c => c.Slot != _testedSlot || !c.Connected))

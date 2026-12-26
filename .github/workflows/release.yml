@@ -102,7 +102,7 @@ jobs:
       - name: Smoke test helper and hook on the probe
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/poc/smoke.ps1
 
-      - name: Build desktop package (WPF, self-contained zip)
+      - name: Build desktop package (WPF, self-contained single-file)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -SelfContained -SkipTests -Package
 
       - name: Run desktop shell tests
@@ -129,8 +129,10 @@ jobs:
           and Start Menu shortcuts and adds an entry in Windows Settings > Apps. You can also run
           '$APP_EXE' straight from the extracted folder without installing.
 
-          This is the native Windows desktop app (WPF shell with the same C++ helper and hook
-          DLL). The .NET runtime is bundled, so nothing else needs to be installed.
+          This is the native Windows desktop app: one self-contained 'InputSplit.exe' (WPF shell)
+          with the .NET runtime, C++ helper, pad CLI and both hook DLLs embedded inside. The
+          native files are extracted to %LOCALAPPDATA%\\InputSplit\\native\\<version> on first
+          launch, so nothing else needs to be installed.
 
           The build is not code-signed yet, so Windows SmartScreen may show *"Windows protected
           your PC"*: click **More info > Run anyway**. '$asset.sha256' holds the SHA-256

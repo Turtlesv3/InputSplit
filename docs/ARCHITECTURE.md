@@ -17,7 +17,7 @@ mouse. Nothing global is intercepted; user A's desktop keeps real focus and real
 ## 2. Processes
 
 ```
-┌──────────────────────────── InputSplit.exe (WPF, .NET 9) ──────────────────────────┐
+┌──────────────────── InputSplit.exe (single-file WPF, .NET 9) ──────────────────────┐
 │ Views + ViewModels (XAML data binding, themes, tray, overlay and notice windows)     │
 │   UI only; no native calls or file formats.                                          │
 │ AppHost services: settings, profiles, seats, sessions, automation, overlay, updates  │
@@ -333,7 +333,7 @@ native/                  C++ (CMake)
   cmake/                 MinGW toolchains (64-bit and 32-bit) for Linux cross-compilation
 desktop/                 WPF .NET 9 app (the main product)
   Directory.Build.props  embeds product.json metadata into InputSplit.Core
-  build.ps1              build, smoke, stage artifacts\desktop and optional zip package
+  build.ps1              build, smoke, single-file publish to artifacts\desktop, optional zip
   install.ps1/.cmd       per-user installer from the extracted zip
   uninstall.ps1          removes installed files, shortcuts and uninstall entry
   src/InputSplit.Core/   helper client, protocol models, stores, seats, updater, backup, report
@@ -358,5 +358,5 @@ docs/                    research, architecture, roadmap, testing, compatibility
 | 5 | Two-step injection (`LoadLibraryW`, then exported `InputSplitAttach`) | Nothing under the loader lock; supports re-attach. |
 | 6 | WPF + MVVM in `InputSplit.Core`/`InputSplit.App` | Native tray, single-instance, overlay, notice and window-management surfaces with only the .NET 9 SDK (no NuGet packages). |
 | 7 | `product.json` as the single metadata source | CMake, MSBuild, Node scripts and PowerShell read one file for identity, version, URLs, hotkey, install metadata and native file names. |
-| 8 | Self-contained zip + per-user `install.ps1` + built-in updater | No admin rights or installer runtime; the app verifies the release zip's SHA-256 and replaces itself on restart. |
+| 8 | Single-file self-contained exe + per-user `install.ps1` + built-in updater | One `InputSplit.exe` embeds the .NET runtime and native files (extracted to `%LOCALAPPDATA%\InputSplit\native\<version>`); no admin rights or installer runtime, and the app verifies the release zip's SHA-256 and replaces itself on restart. |
 | 9 | JSON files with atomic temp-file writes in `%APPDATA%\inputsplit\` | Human-readable, versioned, shared by the native config writers and the WPF stores, no native dependency. |

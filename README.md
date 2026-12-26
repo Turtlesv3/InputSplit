@@ -210,9 +210,11 @@ Extract the zip and either:
   while keeping your settings, profiles and logs in `%APPDATA%\inputsplit\`; or
 - run `InputSplit.exe` straight from the extracted folder without installing.
 
-The desktop app is self-contained: the .NET runtime, the native helper and both hook DLLs are
-inside the zip, so nothing else has to be installed. Installed copies keep themselves up to
-date: InputSplit checks GitHub Releases in the background, downloads the verified update and
+The desktop app is a single self-contained `InputSplit.exe`: the .NET runtime, the native
+helper, the pad CLI and both hook DLLs are embedded, so nothing else has to be installed. On
+first launch (and after an update) it extracts the native files to
+`%LOCALAPPDATA%\InputSplit\native\<version>`. Installed copies keep themselves up to date:
+InputSplit checks GitHub Releases in the background, downloads the verified update and
 installs it when you restart (Settings › Updates). On first start or after an update Windows
 may show SmartScreen or an antivirus warning because the build is not code-signed yet; choose
 **More info → Run anyway** if the zip came from the release page above.
@@ -237,7 +239,7 @@ the **Desktop development with C++** workload and CMake for the native layer; th
 npm run build:native    # MSVC x64 + x86 build → resources/native (file names from product.json)
 npm test                # Node script, metadata and manifest tests
 
-# Build, run the smoke harness and stage into artifacts\desktop:
+# Build, run the smoke harness and stage the single-file app into artifacts\desktop:
 powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1
 # Or build the release zip + .sha256:
 powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -SelfContained -Package

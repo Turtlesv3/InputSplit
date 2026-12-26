@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using InputSplit.App.Infrastructure;
@@ -13,6 +14,9 @@ namespace InputSplit.App.ViewModels;
 public sealed class ProfileCard : ObservableObject
 {
     private bool _isApplying;
+    private bool _gameRunning;
+    private bool _canApply;
+    private string _applyHint = "Apply";
 
     public ProfileRecord Record { get; init; } = new();
     public string Id => Record.Id;
@@ -40,6 +44,31 @@ public sealed class ProfileCard : ObservableObject
     }
 
     public string ApplyLabel => IsApplying ? "Applying…" : "Apply";
+
+    /// <summary>Whether the profile's game currently has a window that Apply would isolate.</summary>
+    public bool GameRunning
+    {
+        get => _gameRunning;
+        set => SetProperty(ref _gameRunning, value);
+    }
+
+    public bool CanApply
+    {
+        get => _canApply;
+        set => SetProperty(ref _canApply, value);
+    }
+
+    public string ApplyHint
+    {
+        get => _applyHint;
+        set => SetProperty(ref _applyHint, value);
+    }
+
+    public void SetApplyState(bool canApply, string hint)
+    {
+        CanApply = canApply;
+        ApplyHint = hint;
+    }
 }
 
 public sealed class ProfilesViewModel : ObservableObject
@@ -49,8 +78,12 @@ public sealed class ProfilesViewModel : ObservableObject
     private readonly DashboardViewModel _dashboard;
     private readonly Action _goDashboard;
     private readonly DispatcherTimer _playtimeTimer;
+    private readonly DispatcherTimer _runningTimer;
+    private HashSet<string> _runningExes = new(StringComparer.OrdinalIgnoreCase);
     private bool _active;
     private bool _applying;
+    private bool _checkingRunning;
+    private int _runningGeneration;
     private string _applyingId = "";
 
     public ProfilesViewModel(
@@ -75,7 +108,7 @@ public sealed class ProfilesViewModel : ObservableObject
             ReportError);
         ApplyCommand = new AsyncRelayCommand(
             p => p is ProfileCard card ? ApplyAsync(card) : Task.CompletedTask,
-            p => p is ProfileCard && CanApply,
+            p => p is ProfileCard card && card.CanApply,
             ReportError);
         OpenDiagnosticsCommand = new RelayCommand(() => OpenDiagnosticsRequested?.Invoke());
 
@@ -84,6 +117,8 @@ public sealed class ProfilesViewModel : ObservableObject
         {
             if (_active && _host.Seats.AnyTaken) Refresh();
         };
+        _runningTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(1500) };
+        _runningTimer.Tick += (_, _) => _ = CheckRunningAsync();
 
         host.Profiles.Changed += () => _dispatcher.BeginInvoke(Refresh);
         host.Playtime.Changed += () => _dispatcher.BeginInvoke(Refresh);
@@ -92,7 +127,11 @@ public sealed class ProfilesViewModel : ObservableObject
         host.Helper.StateChanged += state => _dispatcher.BeginInvoke(() =>
         {
             RaiseApplyState();
-            if (state.Status == BackendStatus.Ready && _active) Refresh();
+            if (state.Status == BackendStatus.Ready && _active)
+            {
+                Refresh();
+                _ = CheckRunningAsync();
+            }
         });
 
         Refresh();
@@ -136,20 +175,119 @@ public sealed class ProfilesViewModel : ObservableObject
         OnPropertyChanged(nameof(CanApply));
         OnPropertyChanged(nameof(ApplyBlockedReason));
         OnPropertyChanged(nameof(ApplyHint));
+        foreach (var card in Rows) UpdateCardApplyState(card);
         ApplyCommand.RaiseCanExecuteChanged();
+    }
+
+    private string? ApplyBlockedReasonFor(ProfileCard card)
+    {
+        if (_applying)
+            return card.IsApplying || card.Id == _applyingId
+                ? "Applying this profile…"
+                : "Another profile is being applied.";
+        if (_host.Helper.State.Status != BackendStatus.Ready) return "The InputSplit service is not running.";
+        if (!card.GameRunning) return $"{card.ExeName} is not running. Start the game first.";
+        if (_host.Seats.FreeSeat(_host.Settings.TwoPlayers) is null)
+        {
+            return _host.Settings.TwoPlayers
+                ? "Every player is already playing. Stop one first."
+                : "A game is already isolated. Stop it first, or turn on Two players in Settings to run a second game.";
+        }
+        return null;
+    }
+
+    private void UpdateCardApplyState(ProfileCard card)
+    {
+        var reason = ApplyBlockedReasonFor(card);
+        card.SetApplyState(reason is null, reason ?? "Apply");
+    }
+
+    private void ApplyRunningExes(HashSet<string> running)
+    {
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.BeginInvoke(() => ApplyRunningExes(running));
+            return;
+        }
+        _runningExes = running;
+        foreach (var card in Rows)
+        {
+            card.GameRunning = running.Contains(card.ExeName);
+            UpdateCardApplyState(card);
+        }
+        ApplyCommand.RaiseCanExecuteChanged();
+    }
+
+    private async Task CheckRunningAsync()
+    {
+        if (_checkingRunning || !_active || _host.Helper.State.Status != BackendStatus.Ready) return;
+        var names = _host.Profiles.Profiles
+            .Select(p => p.ExeName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (names.Length == 0)
+        {
+            ApplyRunningExes(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            return;
+        }
+        _checkingRunning = true;
+        var generation = ++_runningGeneration;
+        try
+        {
+            // findProcesses is a cheap toolhelp scan; listWindows only runs when a profile's
+            // process is actually open, so Apply follows the same window check it performs.
+            var running = await _host.Helper.RequestAsync<JsonElement>("findProcesses", new { names });
+            if (generation != _runningGeneration) return;
+            var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (running.TryGetProperty("running", out var array) && array.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in array.EnumerateArray())
+                {
+                    var name = item.GetString();
+                    if (!string.IsNullOrWhiteSpace(name)) present.Add(name);
+                }
+            }
+            if (present.Count == 0)
+            {
+                ApplyRunningExes(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                return;
+            }
+            var list = await _host.Helper.RequestAsync<WindowList>("listWindows", new { excludePids = new[] { Environment.ProcessId } });
+            if (generation != _runningGeneration) return;
+            var withWindows = new HashSet<string>(
+                list.Windows.Where(w => present.Contains(w.ExeName)).Select(w => w.ExeName),
+                StringComparer.OrdinalIgnoreCase);
+            ApplyRunningExes(withWindows);
+        }
+        catch (HelperException ex) when (ex.Code is "backendUnavailable" or "helperExited")
+        {
+        }
+        catch (Exception ex) when (ex is HelperException or JsonException or IOException)
+        {
+            _host.Log.Warn($"Profiles: could not check running games: {ex.Message}");
+        }
+        finally
+        {
+            _checkingRunning = false;
+        }
     }
 
     public void OnActivated()
     {
         _active = true;
         _playtimeTimer.Start();
+        _runningTimer.Start();
         Refresh();
+        _ = CheckRunningAsync();
     }
 
     public void OnDeactivated()
     {
         _active = false;
+        _runningGeneration++;
         _playtimeTimer.Stop();
+        _runningTimer.Stop();
     }
 
     public void OnBackendReady() => Refresh();
@@ -177,7 +315,7 @@ public sealed class ProfilesViewModel : ObservableObject
                 }
             }
             var enabled = FeatureNames.All.Count(profile.Features.Get);
-            Rows.Add(new ProfileCard
+            var card = new ProfileCard
             {
                 Record = profile,
                 ControllerBadge = profile.ControllerSlot is int slot ? $"Slot {slot + 1}" : "Any controller",
@@ -189,7 +327,10 @@ public sealed class ProfilesViewModel : ObservableObject
                     ? "Never used"
                     : $"Last used {FormatRelativeDate(profile.LastUsedAt!)}",
                 IsApplying = _applying && profile.Id == _applyingId,
-            });
+                GameRunning = _runningExes.Contains(profile.ExeName),
+            };
+            UpdateCardApplyState(card);
+            Rows.Add(card);
         }
         OnPropertyChanged(nameof(HasProfiles));
         OnPropertyChanged(nameof(IsEmpty));
@@ -239,7 +380,7 @@ public sealed class ProfilesViewModel : ObservableObject
 
     private async Task ApplyAsync(ProfileCard card)
     {
-        if (_applying || !CanApply) return;
+        if (_applying || !card.CanApply) return;
         _applying = true;
         _applyingId = card.Id;
         card.IsApplying = true;
@@ -304,12 +445,9 @@ public sealed class ProfilesViewModel : ObservableObject
         {
             _applying = false;
             _applyingId = "";
-            RaiseApplyState();
+            foreach (var row in Rows) row.IsApplying = false;
             if (_active) Refresh();
-            else
-            {
-                foreach (var row in Rows) row.IsApplying = false;
-            }
+            else RaiseApplyState();
         }
     }
 

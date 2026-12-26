@@ -66,7 +66,7 @@ public sealed class DashboardViewModel : ObservableObject
     private int _selectedSeat;
     private bool _showSeatTabs;
     private List<WindowInfo> _windows = [];
-    private List<ControllerInfo> _controllers = [];
+    private List<ResolvedController> _resolvedControllers = [];
     private List<DisplayInfo> _displays = [];
     private bool _windowsLoaded;
     private bool _refreshing;
@@ -656,11 +656,9 @@ public sealed class DashboardViewModel : ObservableObject
                 Glyph = "\uE7FC",
             },
         };
-        foreach (var controller in _controllers.OrderBy(c => c.Slot))
+        foreach (var controller in _resolvedControllers.OrderBy(c => c.Slot))
         {
-            var details = controller.Connected
-                ? $"{controller.Kind} · {(controller.Wireless == true ? "Wireless" : "Wired")}{BatterySuffix(controller)}"
-                : "Not connected";
+            var details = ControllerLabels.Summary(controller);
             items.Add(new PickerItem
             {
                 Key = controller.Slot,
@@ -797,11 +795,11 @@ public sealed class DashboardViewModel : ObservableObject
 
     private void ApplyControllers(ControllerList list, bool initial)
     {
-        _controllers = list.Controllers;
+        _resolvedControllers = GamepadModels.Resolve(list);
         if (initial)
         {
             var saved = _host.Settings.LastControllerSlot;
-            _seats[0].ControllerSlot = saved ?? _controllers.FirstOrDefault(c => c.Connected)?.Slot;
+            _seats[0].ControllerSlot = saved ?? _resolvedControllers.FirstOrDefault(c => c.Connected)?.Slot;
             // Player 2 starts on another controller than player 1.
             if (_seats[1].ControllerSlot is null || _seats[1].ControllerSlot == _seats[0].ControllerSlot)
                 _seats[1].ControllerSlot = _seats[0].ControllerSlot is int slot ? (slot == 1 ? 0 : 1) : null;
@@ -1238,8 +1236,8 @@ public sealed class DashboardViewModel : ObservableObject
         get
         {
             if (Current.ControllerSlot is not int slot) return "The game reads every controller";
-            var controller = _controllers.FirstOrDefault(c => c.Slot == slot);
-            return controller is { Connected: true } ? FeatureCatalog.KindLabel(controller.Kind) : "Not connected";
+            var controller = _resolvedControllers.FirstOrDefault(c => c.Slot == slot);
+            return controller is { Connected: true } ? ControllerLabels.Name(controller) : "Not connected";
         }
     }
     public bool ControllerTileWarn => Current.ControllerSlot is int slot && !IsControllerConnected(slot);
@@ -1372,9 +1370,9 @@ public sealed class DashboardViewModel : ObservableObject
         get
         {
             if (Current.ControllerSlot is not int slot) return "Any controller";
-            var controller = _controllers.FirstOrDefault(c => c.Slot == slot);
+            var controller = _resolvedControllers.FirstOrDefault(c => c.Slot == slot);
             if (controller is null || !controller.Connected) return $"Controller {slot + 1} · not connected";
-            return $"Controller {slot + 1} · {controller.Kind} · {(controller.Wireless == true ? "Wireless" : "Wired")}{BatterySuffix(controller)}";
+            return $"Controller {slot + 1} · {ControllerLabels.Summary(controller)}";
         }
     }
 
@@ -1622,7 +1620,7 @@ public sealed class DashboardViewModel : ObservableObject
     }
 
     private bool IsControllerConnected(int slot) =>
-        _controllers.Any(c => c.Slot == slot && c.Connected);
+        _resolvedControllers.Any(c => c.Slot == slot && c.Connected);
 
     private static string ArchitectureLabel(string architecture) => architecture switch
     {
@@ -1632,12 +1630,4 @@ public sealed class DashboardViewModel : ObservableObject
         _ => architecture,
     };
 
-    private static string BatterySuffix(ControllerInfo controller)
-    {
-        if (controller.Battery is null) return "";
-        if (controller.Battery.Type == "wired") return " · USB";
-        if (controller.Battery.Type is "alkaline" or "nimh")
-            return $" · {controller.Battery.Level} battery";
-        return "";
-    }
 }

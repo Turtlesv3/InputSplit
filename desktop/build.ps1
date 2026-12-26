@@ -5,19 +5,16 @@
 
 .DESCRIPTION
     Builds desktop\InputSplit.sln, runs the headless smoke harness against the real
-    native helper, publishes the WPF app and copies the helper executables, hook DLLs,
-    LICENSE, third-party notices, product.json and the install/uninstall scripts next to it:
+    native helper, publishes one self-contained single-file WPF executable with the
+    helper, pad CLI and hook DLLs embedded as resources, and stages the release files:
 
         artifacts\desktop\InputSplit.exe
-        artifacts\desktop\native\inputsplit-helper.exe
-        artifacts\desktop\native\inputsplit-pad.exe
-        artifacts\desktop\native\InputSplitHook64.dll
-        artifacts\desktop\native\InputSplitHook32.dll
         artifacts\desktop\install.ps1, install.cmd, uninstall.ps1
         artifacts\desktop\product.json
 
-    The native binaries are taken from InputSplit\resources\native, which is produced
-    by `npm run build:native` in the InputSplit repository root.
+    The native binaries that get embedded are taken from InputSplit\resources\native,
+    which is produced by `npm run build:native` in the InputSplit repository root. At
+    first launch the app extracts them to %LOCALAPPDATA%\InputSplit\native\<version>.
 
 .PARAMETER Configuration
     Build configuration. Defaults to Release.
@@ -98,26 +95,33 @@ try {
         Remove-Item -LiteralPath $artifactDir -Recurse -Force
     }
 
-    Write-Host "==> Publishing InputSplit to $artifactDir" -ForegroundColor Cyan
+    Write-Host "==> Publishing single-file InputSplit to $artifactDir" -ForegroundColor Cyan
     $publishArgs = @(
         'publish', 'src\InputSplit.App\InputSplit.App.csproj',
         '-c', $Configuration,
         '--nologo',
         '--disable-build-servers',
-        '-o', $artifactDir
+        '-r', $Runtime,
+        '-o', $artifactDir,
+        '-p:PublishSingleFile=true',
+        '-p:IncludeNativeLibrariesForSelfExtract=true',
+        '-p:EnableCompressionInSingleFile=true',
+        '-p:DebugType=None',
+        '-p:DebugSymbols=false'
     )
     if ($SelfContained) {
-        $publishArgs += @('-r', $Runtime, '--self-contained', 'true')
+        $publishArgs += @('--self-contained', 'true')
+    } else {
+        $publishArgs += @('--self-contained', 'false')
     }
     & $dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE"
     }
 
-    $nativeDest = Join-Path $artifactDir 'native'
-    New-Item -ItemType Directory -Path $nativeDest -Force | Out-Null
-    foreach ($name in $nativeFiles) {
-        Copy-Item -LiteralPath (Join-Path $nativeSource $name) -Destination (Join-Path $nativeDest $name) -Force
+    $unexpected = @(Get-ChildItem -LiteralPath $artifactDir -Recurse -File | Where-Object { $_.Name -ne $exeName })
+    if ($unexpected.Count -gt 0) {
+        throw "Single-file publish left extra files next to ${exeName}: $(($unexpected | ForEach-Object { $_.Name }) -join ', ')"
     }
     foreach ($file in @('install.ps1', 'install.cmd', 'uninstall.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $artifactDir $file) -Force

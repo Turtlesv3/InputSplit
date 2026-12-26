@@ -13,7 +13,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly AppHost _host;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _toastTimer;
-    private List<ControllerInfo> _controllers = [];
+    private List<ResolvedController> _controllers = [];
     private string _page = "dashboard";
     private object _currentPage;
     private string _pageTitle = "Dashboard";
@@ -525,8 +525,8 @@ public sealed class MainViewModel : ObservableObject
     private void ApplyControllerList(ControllerList? list)
     {
         if (list is null) return;
-        _controllers = list.Controllers ?? [];
-        DiagControllers.Update(GamepadModels.Resolve(list));
+        _controllers = GamepadModels.Resolve(list);
+        DiagControllers.Update(_controllers);
         UpdateHeader();
     }
 

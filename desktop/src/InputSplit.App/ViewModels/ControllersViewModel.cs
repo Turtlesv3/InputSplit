@@ -214,6 +214,7 @@ public sealed class ControllersViewModel : ObservableObject
     private readonly List<RemapOption> _remapOptions;
     private readonly List<SlotOption> _slotOptions;
     private List<ControllerInfo> _controllers = [];
+    private List<ResolvedController> _resolved = [];
     private List<HidGamepad> _hidGamepads = [];
     private List<BridgedPad> _bridged = [];
     private bool _active;
@@ -567,7 +568,7 @@ public sealed class ControllersViewModel : ObservableObject
         }
     }
 
-    private bool IsConnected(int slot) => _controllers.Any(c => c.Slot == slot && c.Connected);
+    private bool IsConnected(int slot) => _resolved.Any(c => c.Slot == slot && c.Connected);
 
     private void OnHelperEvent(HelperEvent helperEvent)
     {
@@ -608,36 +609,38 @@ public sealed class ControllersViewModel : ObservableObject
 
     private void ApplyList(ControllerList list)
     {
-        _controllers = list.Controllers;
+        _controllers = list.Controllers ?? [];
         _hidGamepads = list.HidGamepads ?? [];
         _bridged = list.Bridged ?? [];
+        _resolved = GamepadModels.Resolve(list);
         _loaded = true;
 
         var currentSlot = _host.Settings.LastControllerSlot;
         Controllers.Clear();
         for (var slot = 0; slot < 4; slot++)
         {
-            var controller = _controllers.FirstOrDefault(c => c.Slot == slot);
-            var connected = controller?.Connected ?? false;
+            var resolved = _resolved.FirstOrDefault(c => c.Slot == slot);
+            var connected = resolved?.Connected ?? false;
             var badges = new List<string>();
             string subtitle;
-            if (connected && controller!.Virtual == true)
+            if (connected && resolved is { Virtual: true })
             {
-                var name = string.IsNullOrWhiteSpace(controller.Name) ? "Virtual controller" : controller.Name;
-                var owner = controller.OwnerPid is int pid ? $" · owner PID {pid}" : "";
+                var name = string.IsNullOrWhiteSpace(resolved.Name) ? "Virtual controller" : resolved.Name;
+                var owner = resolved.OwnerPid is int pid ? $" · owner PID {pid}" : "";
                 subtitle = $"{name} · Virtual controller{owner}";
                 badges.Add("Virtual");
             }
-            else if (connected)
+            else if (connected && resolved is not null)
             {
-                subtitle = $"{FeatureCatalog.KindLabel(controller!.Kind)} · {(controller.Wireless == true ? "Wireless" : "Wired")}{BatterySuffix(controller)}";
-                if (controller.Bridged == true) badges.Add("Bridged");
+                subtitle = ControllerLabels.Summary(resolved);
+                if (resolved.Bridged == true) badges.Add("Bridged");
+                else if (resolved.Doubled == true) badges.Add("Translated");
             }
             else
             {
                 subtitle = "Not connected";
             }
-            if (connected && controller?.Touchpad == true) badges.Add("Touchpad");
+            if (connected && resolved?.Touchpad == true) badges.Add("Touchpad");
             Controllers.Add(new ControllerCard
             {
                 Slot = slot,
@@ -786,14 +789,16 @@ public sealed class ControllersViewModel : ObservableObject
 
     private ResolvedController? ResolveController(int slot)
     {
-        if (_controllers.Count == 0 && _bridged.Count == 0) return null;
-        var list = new ControllerList
+        if (_resolved.Count == 0 && (_controllers.Count > 0 || _bridged.Count > 0))
         {
-            Controllers = _controllers,
-            HidGamepads = [.. _hidGamepads],
-            Bridged = [.. _bridged],
-        };
-        return GamepadModels.Resolve(list).FirstOrDefault(c => c.Slot == slot && c.Connected);
+            _resolved = GamepadModels.Resolve(new ControllerList
+            {
+                Controllers = _controllers,
+                HidGamepads = [.. _hidGamepads],
+                Bridged = [.. _bridged],
+            });
+        }
+        return _resolved.FirstOrDefault(c => c.Slot == slot && c.Connected);
     }
 
     private void RefreshTestInfo()
@@ -1191,12 +1196,4 @@ public sealed class ControllersViewModel : ObservableObject
         return binding;
     }
 
-    private static string BatterySuffix(ControllerInfo controller)
-    {
-        if (controller.Battery is null) return "";
-        if (controller.Battery.Type == "wired") return " · USB";
-        if (controller.Battery.Type is "alkaline" or "nimh")
-            return $" · {controller.Battery.Level} battery";
-        return "";
-    }
 }
