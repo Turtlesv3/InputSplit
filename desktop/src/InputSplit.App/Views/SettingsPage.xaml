@@ -1,0 +1,458 @@
+<UserControl x:Class="InputSplit.App.Views.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:infra="clr-namespace:InputSplit.App.Infrastructure"
+             mc:Ignorable="d"
+             d:DesignWidth="900" d:DesignHeight="1400">
+    <UserControl.Resources>
+        <Style x:Key="RowBorder" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,13" />
+        </Style>
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="Margin" Value="0,3,18,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Style="{StaticResource PageRoot}" MaxWidth="980" infra:Motion.StaggerChildren="True">
+
+            <!-- Appearance -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="APPEARANCE" Style="{StaticResource SectionLabelText}" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                            <TextBlock Text="Theme" Style="{StaticResource RowLabel}" />
+                            <TextBlock Style="{StaticResource RowText}" Text="System follows the Windows app theme. Changes apply immediately." />
+                            <Border Background="{DynamicResource TabTrackBrush}" CornerRadius="10" Padding="3" HorizontalAlignment="Left" Margin="0,12,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ThemeSeg" Content="Dark"
+                                                 IsChecked="{Binding IsThemeDark, Mode=TwoWay}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ThemeSeg" Content="Light"
+                                                 IsChecked="{Binding IsThemeLight, Mode=TwoWay}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ThemeSeg" Content="System" Margin="0"
+                                                 IsChecked="{Binding IsThemeSystem, Mode=TwoWay}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- General -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="GENERAL" Style="{StaticResource SectionLabelText}" />
+
+                    <Border Style="{StaticResource RowBorder}" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Close to tray" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Closing the window keeps InputSplit and the native helper running in the notification area." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding CloseToTray, Mode=TwoWay}" AutomationProperties.Name="Close to tray" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Start minimized" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Open InputSplit without showing the window. Click the tray icon to bring it up." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding StartMinimized, Mode=TwoWay}" AutomationProperties.Name="Start minimized" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Launch at login" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Start InputSplit automatically when you sign in to Windows, hidden in the tray." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding LaunchAtLogin, Mode=TwoWay}" AutomationProperties.Name="Launch at login" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Notifications" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Show a Windows notification when isolation ends or the helper stops while the window is hidden." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding Notifications, Mode=TwoWay}" AutomationProperties.Name="Notifications" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Verbose logging" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Include debug details from the helper and hook in the log file and the Logs page." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding VerboseLogging, Mode=TwoWay}" AutomationProperties.Name="Verbose logging" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Show all windows" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="List every open window in the game picker by default, not just likely games." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding ShowAllWindows, Mode=TwoWay}" AutomationProperties.Name="Show all windows" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Updates" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="This native desktop build has no built-in updater. Open the project's releases page to download a newer version and install it by hand. The preference is kept for compatibility with the shared settings file." />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open releases"
+                                    Command="{Binding OpenReleasesCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Shortcuts and controllers -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="SHORTCUTS AND CONTROLLERS" Style="{StaticResource SectionLabelText}" />
+
+                    <Border Style="{StaticResource RowBorder}" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Emergency stop hotkey" Style="{StaticResource RowLabel}" />
+                                <TextBlock Text="{Binding EmergencyHotkeyHint}" Style="{StaticResource RowText}" />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding EmergencyHotkeyEnabled, Mode=TwoWay}" AutomationProperties.Name="Emergency stop hotkey" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Controller shortcut" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Hold LB + RB, then tap View on any connected controller to start or stop isolation from the couch. The pad vibrates as feedback." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding GamepadHotkeyEnabled, Mode=TwoWay}" AutomationProperties.Name="Controller shortcut" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="FPS and input latency" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Hold LB + RB, then tap Menu during a game to show or hide FPS, frame time and input latency in its corner. Works over windowed and borderless games, not exclusive fullscreen. PC-side only: controller, cable and TV delay not included." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding OverlayHotkeyEnabled, Mode=TwoWay}" AutomationProperties.Name="FPS and input latency" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Controller warnings on the game's screen" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="When the player's controller disconnects, comes back or its battery runs low, a short message appears on the game's screen and in a Windows notification." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding ControllerAlerts, Mode=TwoWay}" AutomationProperties.Name="Controller warnings on the game's screen" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Rumble feedback" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Vibrate the controller when isolation starts or stops, or when the shortcut has nothing to start." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding RumbleFeedback, Mode=TwoWay}" AutomationProperties.Name="Rumble feedback" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="The Xbox button does not open Game Bar" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="While a game is isolated, the controller's Xbox button no longer opens Game Bar on the other person's screen. Turned back on when isolation stops." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding BlockGameBarButton, Mode=TwoWay}" AutomationProperties.Name="The Xbox button does not open Game Bar" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Pad bridge" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Expose PlayStation, Switch and other HID controllers to isolated games as an Xbox-style controller." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding PadBridge, Mode=TwoWay}" AutomationProperties.Name="Pad bridge" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Session defaults -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="SESSION DEFAULTS" Style="{StaticResource SectionLabelText}" />
+
+                    <Border Style="{StaticResource RowBorder}" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Anti-cheat protection" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Refuse or warn before isolating a game with anti-cheat, and let the hook step aside while anti-cheat runs. Turning this off asks you to accept the ban risk first, then warns again before every online or anti-cheat game." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding AntiCheatProtection, Mode=TwoWay}" AutomationProperties.Name="Anti-cheat protection" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Move the game window by default" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Start the Dashboard with Move window switched on." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding MoveWindowByDefault, Mode=TwoWay}" AutomationProperties.Name="Move the game window by default" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Play game sound on the chosen screen" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Start the Dashboard with the game sound option switched on." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding GameAudioToDisplay, Mode=TwoWay}" AutomationProperties.Name="Play game sound on the chosen screen" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Restore the window on exit" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Start the Dashboard with the restore option switched on." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding RestoreOnExit, Mode=TwoWay}" AutomationProperties.Name="Restore the window on exit" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Two players" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Two games at once, each with its own controller. The dashboard shows a tab for each player." />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}" IsChecked="{Binding TwoPlayers, Mode=TwoWay}" AutomationProperties.Name="Two players" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Default protections -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="DEFAULT PROTECTIONS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
+                        <TextBlock Text="Used for every new session" Style="{StaticResource FaintText}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding DefaultProtections}" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource RowBorder}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,18,0">
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" />
+                                            <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" />
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                                      IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Label}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Diagnostics -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="DIAGNOSTICS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
+                        <Button HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Padding="10,5" FontSize="12"
+                                Command="{Binding OpenDiagnosticsCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="Open diagnostics" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <Border Style="{StaticResource RowBorder}" Margin="0,6,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Welcome guide" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Show the welcome guide again: picking a game, checking the controller, choosing the screen and tips for the best results." />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Show guide"
+                                    Command="{Binding ShowWelcomeCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource RowBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,18,0">
+                                <TextBlock Text="Export diagnostics" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowText}" Text="Save helper state, the current session and the last 400 log entries to a JSON file in Downloads. Window titles and typed text are never included." />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Export…"
+                                    Command="{Binding ExportDiagnosticsCommand}" VerticalAlignment="Center" Padding="12,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource FaintText}" Margin="0,11,0,0" TextWrapping="Wrap"
+                               Text="Logs contain program names and technical events only — never what you type. They stay on this computer." />
+                </StackPanel>
+            </Border>
+
+            <!-- Storage -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="FILES" Style="{StaticResource SectionLabelText}" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <TextBlock Text="Settings and data" Style="{StaticResource RowLabel}" />
+                            <TextBlock Text="{Binding DataPath}" Style="{StaticResource MonoText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open folder"
+                                Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
+                    </Grid>
+                    <Border Style="{StaticResource RowBorder}" Margin="0,13,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                <TextBlock Text="Log file" Style="{StaticResource RowLabel}" />
+                                <TextBlock Text="{Binding LogPath}" Style="{StaticResource MonoText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open logs"
+                                    Command="{Binding OpenLogsFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding VersionText}" Style="{StaticResource FaintText}" Margin="0,13,0,0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

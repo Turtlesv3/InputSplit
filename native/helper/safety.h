@@ -6,7 +6,10 @@
 //
 // Anti-cheat protection is on by default. With `allowAntiCheat` (the user turned the
 // protection off in Settings and accepted the ban risk) a detected anti-cheat becomes a
-// warning instead of a blocker. Nothing is hidden from the anti-cheat either way.
+// warning instead of a blocker. A running anti-cheat driver service only blocks when the
+// game's path or modules tie it to that product; otherwise it is an `antiCheatService`
+// warning (Vanguard's driver runs on every PC with Valorant installed). Nothing is hidden
+// from the anti-cheat either way.
 #pragma once
 
 #include <optional>
@@ -38,5 +41,8 @@ Json VerdictToJson(const TargetVerdict& verdict);
 // Exposed for tests: anti-cheat evidence in a module list / game folder.
 std::optional<std::string> FindAntiCheatInModules(const std::vector<std::wstring>& modules);
 std::optional<std::string> FindAntiCheatInFolders(const std::wstring& exePath);
+// Running anti-cheat kernel driver services on this machine (std::nullopt if SCM is inaccessible).
+// A hit only becomes a blocker when ServiceTiedToTarget() also matches the target process.
+std::optional<std::string> FindAntiCheatInServices();
 
 }  // namespace inputsplit::helper

@@ -1,8 +1,8 @@
 import { createPinia } from 'pinia'
-import { createApp, watch } from 'vue'
+import { createApp } from 'vue'
 import App from './App.vue'
 import './assets/main.css'
-import { applyLanguage, i18n, setSystemLanguages } from './i18n'
+import { i18n } from './i18n'
 import { router } from './router'
 import { useBackendStore } from './stores/backend'
 import { useDevicesStore } from './stores/devices'
@@ -15,7 +15,7 @@ import { useAutomationStore } from './stores/automation'
 import { useCompatStore } from './stores/compat'
 import { useUpdatesStore } from './stores/updates'
 import { usePlaytimeStore } from './stores/playtime'
-import { call, subscribe } from './api'
+import { subscribe } from './api'
 
 async function bootstrap(): Promise<void> {
   const app = createApp(App)
@@ -40,9 +40,8 @@ async function bootstrap(): Promise<void> {
   subscribe('controllers:state', devices.setTestState)
   subscribe('controllers:pollingRate', devices.setPollingRate)
 
-  const [info] = await Promise.all([call('app:getInfo').catch(() => null), settings.load()])
-  if (info) setSystemLanguages(info.systemLanguages)
-  watch(() => settings.settings.language, applyLanguage, { immediate: true })
+  await settings.load()
+  document.documentElement.lang = 'en'
   isolation.applyDefaults(settings.settings)
   profiles.listen()
   await Promise.all([

@@ -41,11 +41,11 @@ BOOL WINAPI DetourClipCursor(const RECT* rect) {
 bool InstallCursorGuardHooks() {
   static bool installed = false;
   if (installed) return true;
-  bool ok = CreateApiHook(L"user32.dll", "SetCursorPos", &DetourSetCursorPos, &g_realSetCursorPos) &&
-            CreateApiHook(L"user32.dll", "ClipCursor", &DetourClipCursor, &g_realClipCursor) &&
-            ApplyQueuedHooks();
-  installed = ok;
-  return ok;
+  bool ok = CreateApiHook(L"user32.dll", "SetCursorPos", &DetourSetCursorPos, &g_realSetCursorPos);
+  ok = CreateApiHook(L"user32.dll", "ClipCursor", &DetourClipCursor, &g_realClipCursor) && ok;
+  const bool applied = ApplyQueuedHooks();
+  installed = ok && applied;
+  return installed;
 }
 
 void ReleaseGameCursorClip() {

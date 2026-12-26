@@ -99,7 +99,6 @@ export function registerIpc(deps: IpcDependencies): void {
     arch: process.arch,
     isPackaged: app.isPackaged,
     userDataPath: app.getPath('userData'),
-    systemLanguages: app.getPreferredSystemLanguages(),
   }))
   handle('app:openExternal', async (link) => {
     await shell.openExternal(EXTERNAL_LINKS[link])
@@ -303,17 +302,28 @@ export function registerIpc(deps: IpcDependencies): void {
   })
   handle('diagnostics:report', async () => {
     const sources = reportSources()
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')
-    const fileName = `inputsplit-report-${stamp}.txt`
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')
     let folder: string
     try {
       folder = app.getPath('downloads')
     } catch {
       folder = app.getPath('temp')
     }
-    const path = join(folder, fileName)
-    await writeFile(path, buildReport(sources), 'utf8')
-    logger.info(`Problem report saved to ${path}`)
+    const report = buildReport(sources)
+    let fileName = `inputsplit-report-${stamp}.txt`
+    let path = join(folder, fileName)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // Exclusive creation: never overwrite an earlier report (or an unrelated file).
+        await writeFile(path, report, { encoding: 'utf8', flag: 'wx' })
+        break
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt >= 20) throw error
+        fileName = `inputsplit-report-${stamp}-${attempt}.txt`
+        path = join(folder, fileName)
+      }
+    }
+    logger.info(`Problem report saved as ${fileName}`)
     shell.showItemInFolder(path)
     await shell.openExternal(issueUrl(EXTERNAL_LINKS.repository, sources, fileName, texts()))
     return { fileName }

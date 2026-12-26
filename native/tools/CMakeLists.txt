@@ -1,0 +1,6 @@
+add_executable(inputsplit-pad pad_cli.cpp)
+inputsplit_common_options(inputsplit-pad)
+target_link_libraries(inputsplit-pad PRIVATE nlohmann_json::nlohmann_json)
+if(MINGW)
+  target_link_options(inputsplit-pad PRIVATE -municode)
+endif()

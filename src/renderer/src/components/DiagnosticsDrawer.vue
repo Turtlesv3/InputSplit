@@ -2,6 +2,7 @@
 import { Copy, Download, FolderOpen, X } from '@lucide/vue'
 import {
   DialogContent,
+  DialogDescription,
   DialogOverlay,
   DialogPortal,
   DialogRoot,
@@ -13,7 +14,8 @@ import {
 } from 'reka-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { call } from '../api'
+import { call, errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useBackendStore } from '../stores/backend'
 import { useIsolationStore } from '../stores/isolation'
 import { useLogsStore } from '../stores/logs'
@@ -58,9 +60,17 @@ const sessionJson = computed(() => {
   )
 })
 
+function notifyError(e: unknown): void {
+  ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+}
+
 async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text)
-  ui.toast({ tone: 'success', title: t('common.copied') }, 2000)
+  try {
+    await navigator.clipboard.writeText(text)
+    ui.toast({ tone: 'success', title: t('common.copied') }, 2000)
+  } catch (e) {
+    notifyError(e)
+  }
 }
 
 function time(ms: number): string {
@@ -68,8 +78,20 @@ function time(ms: number): string {
 }
 
 async function exportFile(): Promise<void> {
-  const result = await call('diagnostics:export')
-  if (result.saved) ui.toast({ tone: 'success', title: t('settings.exported') })
+  try {
+    const result = await call('diagnostics:export')
+    if (result.saved) ui.toast({ tone: 'success', title: t('settings.exported') })
+  } catch (e) {
+    notifyError(e)
+  }
+}
+
+async function openLogs(): Promise<void> {
+  try {
+    await call('diagnostics:openLogFolder')
+  } catch (e) {
+    notifyError(e)
+  }
 }
 </script>
 
@@ -86,17 +108,21 @@ async function exportFile(): Promise<void> {
           <DialogTitle class="text-[15px] font-semibold text-text">{{
             $t('diagnostics.title')
           }}</DialogTitle>
+          <DialogDescription class="sr-only">{{ $t('diagnostics.privacy') }}</DialogDescription>
           <button
             type="button"
             class="inline-flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-2 hover:text-text"
             :aria-label="$t('common.close')"
             @click="ui.diagnosticsOpen = false"
           >
-            <X class="size-4" />
+            <X class="size-4" aria-hidden="true" />
           </button>
         </header>
         <TabsRoot default-value="logs" class="flex min-h-0 flex-1 flex-col">
-          <TabsList class="flex gap-1 border-b border-line px-4">
+          <TabsList
+            class="flex gap-1 border-b border-line px-4"
+            :aria-label="$t('diagnostics.title')"
+          >
             <TabsTrigger
               v-for="tab in ['logs', 'session', 'system']"
               :key="tab"
@@ -111,6 +137,7 @@ async function exportFile(): Promise<void> {
             <div class="flex items-center gap-2 px-4 py-3">
               <UiSegmented
                 v-model="level"
+                :label="$t('diagnostics.filter')"
                 :options="[
                   { value: 'all', label: $t('diagnostics.filterAll') },
                   { value: 'warn', label: $t('diagnostics.filterWarnings') },
@@ -123,7 +150,7 @@ async function exportFile(): Promise<void> {
                 variant="ghost"
                 :icon="FolderOpen"
                 :aria-label="$t('settings.openLogs')"
-                @click="call('diagnostics:openLogFolder')"
+                @click="openLogs"
               />
               <UiButton
                 size="sm"

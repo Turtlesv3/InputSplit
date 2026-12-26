@@ -1,0 +1,310 @@
+<UserControl x:Class="InputSplit.App.Views.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:infra="clr-namespace:InputSplit.App.Infrastructure"
+             mc:Ignorable="d"
+             d:DesignWidth="900" d:DesignHeight="1200">
+    <UserControl.Resources>
+        <Style x:Key="InfoRow" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,11" />
+        </Style>
+        <Style x:Key="InfoLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="InfoValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CreditBullet" TargetType="Ellipse">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="Fill" Value="{DynamicResource TextFaintBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="3,7,10,0" />
+        </Style>
+        <Style x:Key="CreditText" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Style="{StaticResource PageRoot}" MaxWidth="1060" infra:Motion.StaggerChildren="True">
+
+            <!-- Hero -->
+            <Border Style="{StaticResource Card}" Background="{DynamicResource HeroBrush}" Padding="24,22">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="56" Height="56" CornerRadius="16" Background="{DynamicResource LogoBrush}" VerticalAlignment="Top">
+                        <TextBlock Text="IS" FontFamily="{DynamicResource DisplayFont}" FontSize="21" FontWeight="Bold"
+                                   Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="18,2,18,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="InputSplit" FontFamily="{DynamicResource DisplayFont}" FontSize="22" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <Border CornerRadius="8" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}">
+                                <TextBlock Text="{Binding VersionBadge}" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="13" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left"
+                                   TextWrapping="Wrap"
+                                   Text="InputSplit lets two people use one Windows PC at the same time: one keeps working with the keyboard and mouse, the other plays on the TV with a controller." />
+                        <TextBlock Style="{StaticResource CompactFaintText}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left"
+                                   Text="This is the native WPF shell over the same C++ helper and hook DLL as the original Electron build." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Top" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenSourceCommand}"
+                                Padding="13,7" FontSize="12.5" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Source code" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- How it works + responsible use -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="HOW IT WORKS" Style="{StaticResource SectionLabelText}" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="InputSplit loads a small component into the game you choose. Inside the game it hides focus changes, keeps the controller active and blocks the keyboard and mouse. Nothing outside the game is changed, and everything is undone when you stop." />
+                    <Border Style="{StaticResource CalloutBorder}" Margin="0,14,0,0"
+                            Background="{DynamicResource WarningSoftBrush}"
+                            BorderBrush="{DynamicResource WarningBorderBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="13"
+                                           Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="Use responsibly" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Loading code into another program is how some cheats work. By default InputSplit refuses games with anti-cheat protection, but online games without visible protection may still forbid it. Use it with single-player or offline games." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Diagnostics -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="DIAGNOSTICS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource GhostButton}" Command="{Binding OpenDiagnosticsCommand}" Padding="10,5" FontSize="12">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="Open diagnostics" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding ExportDiagnosticsCommand}" Padding="11,6" FontSize="12" Margin="6,0,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE74E;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="Export diagnostics" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Border Style="{StaticResource InfoRow}" Margin="0,8,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Native backend" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding BackendSummary}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Helper version" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding HelperVersion}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Windows" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding WindowsBuild}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Privilege" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding ElevationText}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Hook DLL" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding HookText}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Emergency hotkey" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding EmergencyHotkey}" Style="{StaticResource InfoValue}" FontFamily="{DynamicResource MonoFont}" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Desktop shell" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Column="1" Text="{Binding RuntimeText}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Project links -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="PROJECT" Style="{StaticResource SectionLabelText}" />
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenSourceCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Source code" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding ReportProblemCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Report a problem" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding DocumentationCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE736;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Documentation" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding LicenseCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8D7;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="MIT License" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource FaintText}" FontSize="12" Margin="0,2,0,0"
+                               Text="Free and open source under the MIT License." />
+
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="BUILT ON THE WORK OF" Style="{StaticResource SectionLabelText}" />
+                            <StackPanel Margin="0,9,0,0">
+                                <DockPanel Margin="0,0,0,5">
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="NoFocusLoss — the focus-loss technique (public domain)." />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,5">
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="ProtoInput — input redirection techniques (MIT)." />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,5">
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="MinHook — function hooking (BSD 2-Clause)." />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,5">
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="nlohmann/json — JSON for the native helper (MIT)." />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,5">
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="The original Electron shell: Electron, Vue, Pinia, Reka UI, Tailwind CSS, Lucide and Inter." />
+                                </DockPanel>
+                                <DockPanel>
+                                    <Ellipse Style="{StaticResource CreditBullet}" />
+                                    <TextBlock Style="{StaticResource CreditText}" Text="This native shell: .NET 9, WPF and the Windows Forms notification-area icon." />
+                                </DockPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Files -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="FILES" Style="{StaticResource SectionLabelText}" />
+                    <Grid Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Native helper" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Text="{Binding HelperPath}" Style="{StaticResource MonoText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Style="{StaticResource InfoRow}" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                <TextBlock Text="Settings and data" Style="{StaticResource InfoLabel}" />
+                                <TextBlock Text="{Binding DataPath}" Style="{StaticResource MonoText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open folder"
+                                    Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource InfoRow}" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                <TextBlock Text="Log file" Style="{StaticResource InfoLabel}" />
+                                <TextBlock Text="{Binding LogPath}" Style="{StaticResource MonoText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open logs"
+                                    Command="{Binding OpenLogsFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource FaintText}" Margin="4,14,0,0" TextWrapping="Wrap"
+                       Text="InputSplitHook loads into the game only while isolation is active and disables itself when the pipe closes. Anti-cheat protection refuses or warns before touching protected titles. Logs never contain window titles or typed text." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -134,7 +134,7 @@ export class OverlayWindows implements OverlayScreen {
       if (entry.pending !== null) this.update(seat, entry.pending)
       entry.pending = null
     })
-    void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(PAGE)}`)
+    void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(PAGE)}`).catch(() => {})
     this.windows.set(seat, entry)
     return entry
   }

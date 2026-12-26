@@ -31,12 +31,11 @@ onBeforeUnmount(() => void devices.stopTest().catch(() => {}))
 
 // A controller connected while this step is open is tested right away.
 watch(
-  () => devices.connected.length,
-  (count, before) => {
-    if (count > 0 && (before ?? 0) === 0 && devices.testSlot === null) {
-      const slot = firstSlot()
-      if (slot !== null) void test(slot)
-    }
+  () => devices.connected.map((c) => c.slot).join(','),
+  () => {
+    if (devices.testSlot !== null && devices.isConnected(devices.testSlot)) return
+    const slot = firstSlot()
+    if (slot !== null) void test(slot)
   },
 )
 
@@ -54,7 +53,7 @@ watch(
       )
     if (pressed) {
       confirmedSlot.value = state.slot
-      void isolation.selectController(state.slot)
+      void isolation.selectController(state.slot).catch(() => {})
     }
   },
 )

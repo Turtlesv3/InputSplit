@@ -13,8 +13,7 @@ import {
 } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { FeatureName } from '@shared/domain'
-import { LOCALE_NAMES, LOCALES, type LanguageSetting } from '@shared/locales'
+import type { FeatureName, SettingsPatch } from '@shared/domain'
 import FeatureList from '../components/FeatureList.vue'
 import PageHeader from '../components/PageHeader.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -22,12 +21,10 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiDialog from '../components/ui/UiDialog.vue'
 import UiKbd from '../components/ui/UiKbd.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
-import UiSelect from '../components/ui/UiSelect.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
 import type { Backup } from '@shared/domain'
 import { call, errorCode } from '../api'
 import { formatRelativeDate } from '../lib/format'
-import { systemLocale } from '../i18n'
 import { errorText } from '../i18n'
 import { useBackendStore } from '../stores/backend'
 import { useUpdatesStore } from '../stores/updates'
@@ -57,41 +54,49 @@ const checkedTime = computed(() => {
   return new Date(at).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' })
 })
 
+function reportError(e: unknown): void {
+  ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+}
+
+function save(patch: SettingsPatch): void {
+  void store.update(patch).catch(reportError)
+}
+
 const theme = computed({
   get: () => s.value.theme,
-  set: (value) => void store.update({ theme: value }),
+  set: (value) => save({ theme: value }),
 })
-
-const language = computed({
-  get: () => s.value.language,
-  set: (value: LanguageSetting) => void store.update({ language: value }),
-})
-const languageOptions = computed(() => [
-  {
-    value: 'system' as LanguageSetting,
-    label: t('settings.languageSystem', { name: LOCALE_NAMES[systemLocale()] }),
-  },
-  ...LOCALES.map((locale) => ({ value: locale as LanguageSetting, label: LOCALE_NAMES[locale] })),
-])
 
 function setDefault(name: FeatureName, value: boolean): void {
-  void store.update({ defaultFeatures: { ...s.value.defaultFeatures, [name]: value } })
+  save({ defaultFeatures: { ...s.value.defaultFeatures, [name]: value } })
 }
 
 async function exportDiagnostics(): Promise<void> {
-  const result = await call('diagnostics:export')
-  if (result.saved) ui.toast({ tone: 'success', title: t('settings.exported') })
+  try {
+    const result = await call('diagnostics:export')
+    if (result.saved) ui.toast({ tone: 'success', title: t('settings.exported') })
+  } catch (e) {
+    reportError(e)
+  }
+}
+
+async function openLogs(): Promise<void> {
+  try {
+    await call('diagnostics:openLogFolder')
+  } catch (e) {
+    reportError(e)
+  }
 }
 
 /** Turning anti-cheat protection off always goes through the risk warning. */
 const antiCheatDialog = ref(false)
 function setAntiCheatProtection(on: boolean): void {
-  if (on) void store.update({ antiCheatProtection: true })
+  if (on) save({ antiCheatProtection: true })
   else antiCheatDialog.value = true
 }
 function turnOffAntiCheatProtection(): void {
   antiCheatDialog.value = false
-  void store.update({ antiCheatProtection: false })
+  save({ antiCheatProtection: false })
 }
 
 // Backup: export everything to a file, or load one (with a confirmation step).
@@ -129,6 +134,7 @@ async function importBackup(): Promise<void> {
       backup: backup.value,
       settings: backupSettings.value,
     })
+    if (backupSettings.value) await store.load().catch(reportError)
     backupOpen.value = false
     const body = [
       t('backup.importedBody', { added: result.added, updated: result.updated }),
@@ -163,7 +169,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.checkForUpdates"
               :label="$t('updates.auto')"
-              @update:model-value="store.update({ checkForUpdates: $event })"
+              @update:model-value="save({ checkForUpdates: $event })"
             />
           </label>
           <div
@@ -271,7 +277,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.closeToTray"
               :label="$t('settings.closeToTray')"
-              @update:model-value="store.update({ closeToTray: $event })"
+              @update:model-value="save({ closeToTray: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -279,7 +285,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.startMinimized"
               :label="$t('settings.startMinimized')"
-              @update:model-value="store.update({ startMinimized: $event })"
+              @update:model-value="save({ startMinimized: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -292,7 +298,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.launchAtLogin"
               :label="$t('notify.launchAtLogin')"
-              @update:model-value="store.update({ launchAtLogin: $event })"
+              @update:model-value="save({ launchAtLogin: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -305,7 +311,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.notifications"
               :label="$t('notify.notifications')"
-              @update:model-value="store.update({ notifications: $event })"
+              @update:model-value="save({ notifications: $event })"
             />
           </label>
           <div class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -320,21 +326,6 @@ function showOnboarding(): void {
               ]"
             />
           </div>
-          <div class="flex items-center justify-between gap-6 px-5 py-3.5">
-            <span>
-              <span class="block text-[13.5px] text-text">{{ $t('settings.language') }}</span>
-              <span class="block text-[12.5px] text-text-muted">{{
-                $t('settings.languageHint')
-              }}</span>
-            </span>
-            <div class="w-60 shrink-0">
-              <UiSelect
-                v-model="language"
-                :label="$t('settings.language')"
-                :options="languageOptions"
-              />
-            </div>
-          </div>
         </div>
       </UiCard>
 
@@ -346,7 +337,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.moveWindowByDefault"
               :label="$t('settings.moveWindowByDefault')"
-              @update:model-value="store.update({ moveWindowByDefault: $event })"
+              @update:model-value="save({ moveWindowByDefault: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-4 py-3">
@@ -354,7 +345,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.restoreOnExit"
               :label="$t('settings.restoreOnExit')"
-              @update:model-value="store.update({ restoreOnExit: $event })"
+              @update:model-value="save({ restoreOnExit: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-4 py-3">
@@ -369,7 +360,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.gameAudioToDisplay"
               :label="$t('settings.gameAudioToDisplay')"
-              @update:model-value="store.update({ gameAudioToDisplay: $event })"
+              @update:model-value="save({ gameAudioToDisplay: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-4 py-3">
@@ -384,7 +375,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.blockGameBarButton"
               :label="$t('settings.blockGameBarButton')"
-              @update:model-value="store.update({ blockGameBarButton: $event })"
+              @update:model-value="save({ blockGameBarButton: $event })"
             />
           </label>
         </div>
@@ -407,7 +398,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.gamepadHotkeyEnabled"
               :label="$t('gamepadHotkey.shortcut')"
-              @update:model-value="store.update({ gamepadHotkeyEnabled: $event })"
+              @update:model-value="save({ gamepadHotkeyEnabled: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -428,7 +419,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.overlayHotkeyEnabled"
               :label="$t('gamepadHotkey.overlay')"
-              @update:model-value="store.update({ overlayHotkeyEnabled: $event })"
+              @update:model-value="save({ overlayHotkeyEnabled: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -441,7 +432,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.rumbleFeedback"
               :label="$t('gamepadHotkey.rumble')"
-              @update:model-value="store.update({ rumbleFeedback: $event })"
+              @update:model-value="save({ rumbleFeedback: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -454,7 +445,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.controllerAlerts"
               :label="$t('gamepadHotkey.alerts')"
-              @update:model-value="store.update({ controllerAlerts: $event })"
+              @update:model-value="save({ controllerAlerts: $event })"
             />
           </label>
           <label class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -470,7 +461,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.twoPlayers"
               :label="$t('seats.twoPlayers')"
-              @update:model-value="store.update({ twoPlayers: $event })"
+              @update:model-value="save({ twoPlayers: $event })"
             />
           </label>
         </div>
@@ -522,7 +513,7 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.emergencyHotkeyEnabled"
               :label="$t('settings.emergencyHotkey')"
-              @update:model-value="store.update({ emergencyHotkeyEnabled: $event })"
+              @update:model-value="save({ emergencyHotkeyEnabled: $event })"
             />
           </label>
           <div class="flex items-center justify-between gap-6 px-5 py-3.5">
@@ -558,13 +549,11 @@ function showOnboarding(): void {
             <UiSwitch
               :model-value="s.verboseLogging"
               :label="$t('settings.verboseLogging')"
-              @update:model-value="store.update({ verboseLogging: $event })"
+              @update:model-value="save({ verboseLogging: $event })"
             />
           </label>
           <div class="flex flex-wrap items-center gap-2 px-5 py-3.5">
-            <UiButton :icon="FolderOpen" @click="call('diagnostics:openLogFolder')">{{
-              $t('settings.openLogs')
-            }}</UiButton>
+            <UiButton :icon="FolderOpen" @click="openLogs">{{ $t('settings.openLogs') }}</UiButton>
             <UiButton :icon="Download" @click="exportDiagnostics">{{
               $t('settings.exportDiagnostics')
             }}</UiButton>

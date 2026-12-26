@@ -19,6 +19,7 @@ namespace {
 constexpr DWORD kConnectTimeoutMs = 5000;
 constexpr DWORD kHandshakeTimeoutMs = 5000;
 constexpr DWORD kStopConfirmTimeoutMs = 1000;
+constexpr DWORD kHeartbeatIntervalMs = 1000;
 
 struct NamedBit {
   uint32_t bit;
@@ -136,6 +137,15 @@ class Session : public std::enable_shared_from_this<Session> {
 
   ~Session() {
     if (thread_.joinable()) thread_.detach();  // the thread holds a shared_ptr; never here
+    // A handshake that failed with a read in flight is destroyed without Finish(): cancel the
+    // read before the buffer and OVERLAPPED are freed, so a late completion or the pipe close
+    // cannot write into dead memory.
+    if (readPending_) {
+      CancelIoEx(pipe_.get(), &readOverlapped_);
+      DWORD ignored = 0;
+      GetOverlappedResult(pipe_.get(), &readOverlapped_, &ignored, TRUE);
+      readPending_ = false;
+    }
   }
 
   int id() const { return id_; }
@@ -418,12 +428,30 @@ void Session::Run() {
   std::string endReason = "hookDisconnected";
   std::string endMessage;
   bool running = true;
+  ULONGLONG lastHeartbeat = GetTickCount64();
   while (running) {
     if (!readPending_ && !BeginRead()) break;
+    ULONGLONG now = GetTickCount64();
+    // The hook DLL disables everything if it hears nothing from us for several seconds,
+    // so send a heartbeat once per second regardless of whether game status is arriving.
+    if (now - lastHeartbeat >= kHeartbeatIntervalMs) {
+      auto heartbeat = proto::MakeMessage<proto::HeartbeatMessage>(proto::MessageType::Heartbeat);
+      if (!Write(&heartbeat, sizeof(heartbeat))) {
+        endMessage = "Could not send the heartbeat.";
+        running = false;
+        break;
+      }
+      lastHeartbeat = GetTickCount64();
+      now = lastHeartbeat;
+    }
+    ULONGLONG due = lastHeartbeat + kHeartbeatIntervalMs;
+    DWORD waitMs = static_cast<DWORD>(due > now ? due - now : 0);
     HANDLE waits[] = {readEvent_.get(), process_.get(), commandEvent_.get()};
-    DWORD wait = WaitForMultipleObjects(3, waits, FALSE, INFINITE);
+    DWORD wait = WaitForMultipleObjects(3, waits, FALSE, waitMs);
 
-    if (wait == WAIT_OBJECT_0) {
+    if (wait == WAIT_TIMEOUT) {
+      continue;  // the loop top sends the heartbeat
+    } else if (wait == WAIT_OBJECT_0) {
       readPending_ = false;
       if (!GetOverlappedResult(pipe_.get(), &readOverlapped_, &bufferBytes_, FALSE)) break;
       HandleIncoming(proto::ValidateMessage(buffer_, bufferBytes_));
@@ -507,11 +535,13 @@ Json Session::RouteAudio(const std::wstring& displayId) {
     if (!previous) return notRouted("unsupported");
     audioPrevious_ = *previous;
   }
-  if (!SetAppAudioDevice(pid_, EndpointInterfacePath(endpoint->id))) {
+  bool changed = false;
+  const bool ok = SetAppAudioDevice(pid_, EndpointInterfacePath(endpoint->id), &changed);
+  if (changed) audioRouted_ = true;  // even a half-applied redirect has to be undone at the end
+  if (!ok) {
     LogEvent("warn", "Could not send the game's sound to " + ToUtf8(endpoint->name));
     return notRouted("routeFailed");
   }
-  audioRouted_ = true;
   LogEvent("info", "Game sound now plays on " + ToUtf8(endpoint->name));
   return Json{{"routed", true}, {"device", ToUtf8(endpoint->name)}};
 }
@@ -618,7 +648,7 @@ Json SessionManager::Start(const StartRequest& request, HelperError& error) {
   return session->StatusJson();
 }
 
-bool SessionManager::Stop(int sessionId, const std::string& reason) {
+bool SessionManager::Stop(int sessionId, const std::string& reason, bool& timedOut) {
   std::shared_ptr<Session> session;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -627,7 +657,7 @@ bool SessionManager::Stop(int sessionId, const std::string& reason) {
     session = it->second;
   }
   session->RequestStop(reason);
-  session->WaitEnded(3000);
+  timedOut = !session->WaitEnded(3000);
   return true;
 }
 

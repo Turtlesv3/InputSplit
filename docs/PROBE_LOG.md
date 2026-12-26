@@ -31,7 +31,7 @@ node scripts\probe-log-summary.mjs path\to.log --last   # only the most recent r
 
 | Field | Meaning |
 |-------|---------|
-| `background` | The truth: `1` when the Probe window is really not the active window. Measured with `GetGUIThreadInfo`, which InputSplit does not hook, so it cannot be spoofed. |
+| `background` | The truth: `1` when the Probe window is really not the active window. Measured with `GetGUIThreadInfo`; while isolated, the Probe uses the hook DLL's `InputSplitRealGetGUIThreadInfo` export (the unhooked original) so the focus spoof cannot affect it. |
 | `running` | What the game believes: `1` when it has not received a deactivation message **and** `GetForegroundWindow()` returns its own window. `0` means it paused like a real game would. |
 
 Together they give the state of each second:

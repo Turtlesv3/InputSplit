@@ -25,11 +25,11 @@ class ControllerMonitor {
   // for about two seconds, then emits "pollingRate" {slot, updatesPerSecond}. Returns at once.
   void MeasurePollingRate(int slot);
 
-  // Controller shortcut: emits "gamepadHotkey" {slot} when LB + RB + View are held for two
-  // seconds on any connected controller.
+  // Controller shortcut: emits "gamepadHotkey" {slot} when View (Back) is tapped while LB + RB
+  // are held on any connected controller.
   void SetHotkeyEnabled(bool enabled);
-  // Overlay shortcut: emits "overlayHotkey" {slot} when LB + RB + Menu are held for one
-  // second on any connected controller.
+  // Overlay shortcut: emits "overlayHotkey" {slot} when Menu (Start) is tapped while LB + RB
+  // are held on any connected controller.
   void SetOverlayHotkeyEnabled(bool enabled);
   // Short vibration as feedback ("on" one pulse, "off" two, "error" three). Returns false
   // when XInput cannot vibrate.

@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   mergeGames,
   parseEpicManifest,
@@ -142,9 +142,21 @@ describe('pickMainExe', () => {
   })
 })
 
+const tempDirs: string[] = []
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
+
+function tempDir(prefix: string) {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
 describe('scanning folders', () => {
   it('finds Steam games in every library with their executable and cover', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'inputsplit-steam-'))
+    const root = tempDir('inputsplit-steam-')
     const steam = join(root, 'Steam')
     const second = join(root, 'Library2')
     mkdirSync(join(steam, 'steamapps', 'common', 'Hollow Knight'), { recursive: true })
@@ -179,7 +191,7 @@ describe('scanning folders', () => {
   })
 
   it('uses the launch executable from Epic manifests', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'inputsplit-epic-'))
+    const root = tempDir('inputsplit-epic-')
     const manifests = join(root, 'Manifests')
     const game = join(root, 'Celeste')
     mkdirSync(manifests)

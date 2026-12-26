@@ -44,7 +44,9 @@ class SessionManager {
 
   // Blocks until the hook confirmed its first status (or fails). Returns the status JSON.
   Json Start(const StartRequest& request, HelperError& error);
-  bool Stop(int sessionId, const std::string& reason);
+  // Requests stop and waits up to 3 s for confirmation. Returns false when there is no such
+  // session; `timedOut` is set when the session still has not ended after the wait.
+  bool Stop(int sessionId, const std::string& reason, bool& timedOut);
   bool Reconfigure(int sessionId, uint32_t features, uint32_t xinputSlot);
   // Plays the game's sound on the speakers of `displayId` until the session ends.
   // {"routed", "device", "reason"}; null if there is no such session.

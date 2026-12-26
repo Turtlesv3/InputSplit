@@ -9,7 +9,6 @@
  */
 import { z } from 'zod'
 import { FEATURE_NAMES, GAMEPAD_BUTTONS, KEY_BINDINGS } from './defaults'
-import { LANGUAGE_SETTINGS } from './locales'
 import { SEAT_COUNT } from './seats'
 
 // Zod-free constants live in ./defaults so the renderer can use them without bundling Zod.
@@ -113,6 +112,14 @@ export const ControllerSchema = z.object({
   doubled: z.boolean().optional(),
   /** A PlayStation or Switch controller that InputSplit shows to isolated games here. */
   bridged: z.boolean().optional(),
+  /** A virtual pad an agent created in this slot (visible only to isolated games). */
+  virtual: z.boolean().optional(),
+  /** Display name: the pad's own name, or a virtual pad's label. */
+  name: z.string().optional(),
+  /** Virtual pads: the process that owns the pad. It is released when the process exits. */
+  ownerPid: z.number().int().optional(),
+  /** PlayStation / virtual pads with a touch surface (reported by the helper). */
+  touchpad: z.boolean().optional(),
 })
 export type Controller = z.infer<typeof ControllerSchema>
 
@@ -123,12 +130,86 @@ export const HidGamepadSchema = z.object({
 })
 export type HidGamepad = z.infer<typeof HidGamepadSchema>
 
+export const TouchContactSchema = z.object({
+  id: z.number().int().min(0).max(127),
+  active: z.boolean(),
+  x: z.number().int().min(0).max(4095),
+  y: z.number().int().min(0).max(4095),
+})
+export type TouchContact = z.infer<typeof TouchContactSchema>
+
+/** Live touchpad state: two contacts in touch-surface coordinates plus the click button. */
+export const TouchpadStateSchema = z.object({
+  click: z.boolean(),
+  width: z.number().int().min(1).max(4096),
+  height: z.number().int().min(1).max(4096),
+  contacts: z.array(TouchContactSchema).max(2),
+})
+export type TouchpadState = z.infer<typeof TouchpadStateSchema>
+
+/** Partial touchpad update accepted by updateVirtualPad / createVirtualPad. */
+export const TouchContactUpdateSchema = z.object({
+  id: z.number().int().min(0).max(127).optional(),
+  active: z.boolean().optional(),
+  x: z.number().int().min(0).max(4095).optional(),
+  y: z.number().int().min(0).max(4095).optional(),
+})
+export const TouchpadUpdateSchema = z.object({
+  click: z.boolean().optional(),
+  width: z.number().int().min(1).max(4096).optional(),
+  height: z.number().int().min(1).max(4096).optional(),
+  contacts: z.array(TouchContactUpdateSchema).max(2).optional(),
+})
+
+export const VirtualPadStateSchema = z.object({
+  buttons: z.number().int(),
+  leftTrigger: z.number().int(),
+  rightTrigger: z.number().int(),
+  thumbLX: z.number().int(),
+  thumbLY: z.number().int(),
+  thumbRX: z.number().int(),
+  thumbRY: z.number().int(),
+  packet: z.number().int(),
+  touchpad: TouchpadStateSchema.optional(),
+})
+export type VirtualPadState = z.infer<typeof VirtualPadStateSchema>
+
+export const VirtualPadRumbleSchema = z.object({
+  left: z.number().int(),
+  right: z.number().int(),
+  sequence: z.number().int(),
+})
+export type VirtualPadRumble = z.infer<typeof VirtualPadRumbleSchema>
+
 export const BridgedPadSchema = z.object({
   slot: z.number().int().min(0).max(3),
   vendorId: z.number().int(),
   productId: z.number().int(),
+  wireless: z.boolean().optional(),
+  battery: BatterySchema.nullable().optional(),
+  /** True for an agent-created virtual pad, false for a physical PlayStation/Switch pad. */
+  virtual: z.boolean().optional(),
+  connected: z.boolean().optional(),
+  name: z.string().optional(),
+  ownerPid: z.number().int().optional(),
+  touchpad: z.boolean().optional(),
+  state: VirtualPadStateSchema.optional(),
+  rumble: VirtualPadRumbleSchema.optional(),
 })
 export type BridgedPad = z.infer<typeof BridgedPadSchema>
+
+/** A full virtual pad as returned by createVirtualPad / updateVirtualPad / listVirtualPads. */
+export const VirtualPadSchema = BridgedPadSchema.extend({
+  name: z.string(),
+  ownerPid: z.number().int(),
+  connected: z.boolean(),
+  virtual: z.literal(true),
+  wireless: z.boolean(),
+  battery: BatterySchema.nullable(),
+  state: VirtualPadStateSchema,
+  rumble: VirtualPadRumbleSchema,
+})
+export type VirtualPad = z.infer<typeof VirtualPadSchema>
 /** Controller test: how often the controller sent new data (null: it disconnected). */
 export const PollingRateSchema = z.object({
   slot: z.number().int().min(0).max(3),
@@ -148,6 +229,7 @@ export const ControllerStateSchema = z.object({
   thumbLY: z.number().int().optional(),
   thumbRX: z.number().int().optional(),
   thumbRY: z.number().int().optional(),
+  touchpad: TouchpadStateSchema.optional(),
 })
 export type ControllerState = z.infer<typeof ControllerStateSchema>
 
@@ -439,7 +521,6 @@ const SETTINGS_FIELDS = {
   showAllWindows: z.boolean(),
   verboseLogging: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
-  language: z.enum(LANGUAGE_SETTINGS),
 }
 
 /** Settings added after 0.1.0. They get defaults below so older settings files stay valid. */
@@ -450,8 +531,6 @@ const ADDED_SETTINGS_FIELDS = {
   rumbleFeedback: z.boolean(),
   checkForUpdates: z.boolean(),
   twoPlayers: z.boolean(),
-  /** True once the language was picked in Settings (see SettingsService.load). */
-  languageChosen: z.boolean(),
   /**
    * Refuse games with anti-cheat and the built-in blocked titles. The user may turn it off
    * and accept the ban risk; risky games then need a confirmation on every start.
@@ -459,7 +538,7 @@ const ADDED_SETTINGS_FIELDS = {
   antiCheatProtection: z.boolean(),
   /** Play the game's sound on the chosen screen's speakers (TV, monitor) while isolated. */
   gameAudioToDisplay: z.boolean(),
-  /** LB + RB + Menu shows or hides FPS and input latency on the game's screen. */
+  /** Tapping Menu while LB + RB are held shows or hides FPS and input latency on the game's screen. */
   overlayHotkeyEnabled: z.boolean(),
   gamepadTuning: GamepadTuningSchema,
   /** While a game is isolated, the controller's Xbox button does not open Game Bar. */
@@ -478,7 +557,6 @@ export const SettingsSchema = z.object({
   rumbleFeedback: ADDED_SETTINGS_FIELDS.rumbleFeedback.default(true),
   checkForUpdates: ADDED_SETTINGS_FIELDS.checkForUpdates.default(true),
   twoPlayers: ADDED_SETTINGS_FIELDS.twoPlayers.default(false),
-  languageChosen: ADDED_SETTINGS_FIELDS.languageChosen.default(false),
   antiCheatProtection: ADDED_SETTINGS_FIELDS.antiCheatProtection.default(true),
   gameAudioToDisplay: ADDED_SETTINGS_FIELDS.gameAudioToDisplay.default(true),
   overlayHotkeyEnabled: ADDED_SETTINGS_FIELDS.overlayHotkeyEnabled.default(true),
@@ -615,8 +693,6 @@ export const BACKUP_SETTINGS_KEYS = [
   'showAllWindows',
   'verboseLogging',
   'theme',
-  'language',
-  'languageChosen',
 ] as const satisfies readonly (keyof SettingsPatch)[]
 
 export const BackupSchema = z.object({
@@ -660,7 +736,5 @@ export const AppInfoSchema = z.object({
   arch: z.string(),
   isPackaged: z.boolean(),
   userDataPath: z.string(),
-  /** Windows' preferred languages, most preferred first ("Same as Windows" follows them). */
-  systemLanguages: z.array(z.string()),
 })
 export type AppInfo = z.infer<typeof AppInfoSchema>

@@ -17,7 +17,10 @@ const windows = process.platform === 'win32'
 
 function run(command, args) {
   console.log(`> ${command} ${args.join(' ')}`)
-  execFileSync(command, args, { stdio: 'inherit', cwd: root })
+  // CMake drives MSBuild.exe directly on Windows; keep its node-reuse workers from
+  // lingering after the native build finishes.
+  const env = { ...process.env, MSBUILDDISABLENODEREUSE: '1' }
+  execFileSync(command, args, { stdio: 'inherit', cwd: root, env })
 }
 
 function onPath(command) {
@@ -119,6 +122,7 @@ const target = join(root, 'resources', 'native')
 mkdirSync(target, { recursive: true })
 const outputs = [
   [bin64, 'inputsplit-helper.exe'],
+  [bin64, 'inputsplit-pad.exe'],
   [bin64, 'InputSplitHook64.dll'],
   [bin32, 'InputSplitHook32.dll'],
 ]

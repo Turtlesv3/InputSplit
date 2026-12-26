@@ -22,6 +22,7 @@ import { errorText } from '../i18n'
 import { useAutomationStore } from '../stores/automation'
 import { useCompatStore } from '../stores/compat'
 import { useDevicesStore } from '../stores/devices'
+import { shouldIgnoreShortcutEvent } from '../lib/shortcut-guard'
 import { useIsolationStore } from '../stores/isolation'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
@@ -109,13 +110,15 @@ const featureDisabled = computed(() =>
 )
 
 async function toggleIsolation(): Promise<void> {
+  if (isolation.busy || isolation.busyPhase) return
   if (isolation.live) await isolation.stop()
-  else await isolation.start()
+  else if (isolation.cannotStartReason === null) await isolation.start()
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.ctrlKey && event.key === 'Enter') {
+  if (event.ctrlKey && event.key === 'Enter' && !shouldIgnoreShortcutEvent(event)) {
     event.preventDefault()
+    if (isolation.busy || isolation.busyPhase) return
     if (isolation.live || isolation.cannotStartReason === null) void toggleIsolation()
   }
 }
@@ -137,293 +140,307 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <div class="flex flex-col gap-4">
       <SeatTabs v-if="isolation.twoPlayers" />
-      <Transition name="fade">
-        <UiCallout
-          v-if="automation.state.phase !== 'idle'"
-          tone="info"
-          :title="
-            $t(
-              automation.state.phase === 'launching'
-                ? 'automation.launching'
-                : 'automation.waiting',
-              { name: automation.state.profileName ?? '' },
-            )
-          "
-        >
-          {{ $t('automation.waitingHint') }}
-          <template #actions>
-            <UiButton size="sm" variant="ghost" @click="automation.cancel()">{{
-              $t('common.cancel')
-            }}</UiButton>
-          </template>
-        </UiCallout>
-        <UiCallout
-          v-else-if="automation.state.error"
-          tone="danger"
-          :title="$t('automation.failed', { name: automation.state.profileName ?? '' })"
-          dismissible
-          @dismiss="automation.cancel()"
-        >
-          {{ errorText(automation.state.error.code, automation.state.error.message) }}
-        </UiCallout>
-      </Transition>
-      <Transition name="fade">
-        <UiCallout
-          v-if="view.phase === 'ended' && view.endedReason"
-          :tone="view.error ? 'warning' : 'success'"
-          dismissible
-          @dismiss="isolation.dismiss()"
-        >
-          {{ $t(`dashboard.ended.${view.endedReason}`) }}
-        </UiCallout>
-      </Transition>
-      <Transition name="fade">
-        <UiCallout
-          v-if="errorCodeShown"
-          tone="danger"
-          :title="$t('errors.title')"
-          dismissible
-          @dismiss="isolation.dismiss()"
-        >
-          {{ errorText(errorCodeShown, view.error?.message) }}
-        </UiCallout>
-      </Transition>
-
-      <!-- Session -->
-      <section class="rounded-2xl border border-line bg-surface p-5">
-        <div class="mb-5 flex items-center justify-between gap-6">
-          <div class="flex min-w-0 items-center gap-3">
-            <StatusPill :status="isolation.uiStatus" size="lg" />
-            <p class="text-[13px] text-text-muted">{{ statusDescription }}</p>
-          </div>
-          <UiTooltip :text="isolation.live ? 'Ctrl+Enter' : (startDisabledReason ?? 'Ctrl+Enter')">
-            <span class="shrink-0">
-              <UiButton
-                v-if="isolation.live"
-                variant="danger"
-                size="lg"
-                :icon="Square"
-                :loading="view.phase === 'stopping'"
-                :disabled="view.phase === 'starting'"
-                @click="toggleIsolation"
-              >
-                {{ view.phase === 'stopping' ? $t('dashboard.stopping') : $t('dashboard.stop') }}
-              </UiButton>
-              <UiButton
-                v-else
-                variant="primary"
-                size="lg"
-                :icon="Play"
-                :loading="isolation.busy || view.phase === 'checking'"
-                :disabled="isolation.cannotStartReason !== null"
-                @click="toggleIsolation"
-              >
-                {{ isolation.busy ? $t('dashboard.starting') : $t('dashboard.start') }}
-              </UiButton>
-            </span>
-          </UiTooltip>
-        </div>
-
-        <div class="flex items-stretch gap-3">
-          <SetupTile
-            :label="$t('dashboard.game')"
-            :title="shownTarget?.title ?? $t('dashboard.chooseGame')"
-            :subtitle="
-              shownTarget
-                ? `${shownTarget.exeName} · ${$t('common.pid', { pid: shownTarget.pid })}`
-                : $t('dashboard.chooseGameHint')
-            "
-            :empty="!shownTarget"
-            :warn="targetGone"
-            :disabled="!editable"
-            @open="gamePicker = true"
-          >
-            <template #visual>
-              <AppIcon
-                v-if="shownTarget"
-                :src="windows.iconFor(shownTarget.exePath)"
-                :name="shownTarget.exeName"
-                :size="40"
-              />
-              <span
-                v-else
-                class="flex size-10 items-center justify-center rounded-lg border border-dashed border-line-strong"
-              >
-                <Play class="size-4 text-text-faint" />
-              </span>
-            </template>
-            <p v-if="targetGone" class="text-[12px] text-warning">{{ $t('dashboard.gameGone') }}</p>
-          </SetupTile>
-
-          <SetupTile
-            :label="$t('dashboard.controller')"
+      <div
+        :id="isolation.twoPlayers ? `seat-panel-${isolation.activeSeat}` : undefined"
+        :role="isolation.twoPlayers ? 'tabpanel' : undefined"
+        :aria-labelledby="isolation.twoPlayers ? `seat-tab-${isolation.activeSeat}` : undefined"
+        class="flex flex-col gap-4"
+      >
+        <Transition name="fade">
+          <UiCallout
+            v-if="automation.state.phase !== 'idle'"
+            tone="info"
             :title="
-              sel.controllerSlot === null
-                ? $t('dashboard.anyController')
-                : $t('common.slot', { n: sel.controllerSlot + 1 })
+              $t(
+                automation.state.phase === 'launching'
+                  ? 'automation.launching'
+                  : 'automation.waiting',
+                { name: automation.state.profileName ?? '' },
+              )
             "
-            :subtitle="
-              sel.controllerSlot === null
-                ? $t('dashboard.anyControllerHint')
-                : controller?.connected
-                  ? $t(`controllers.kind.${controller.kind}`)
-                  : $t('controllers.notConnected')
-            "
-            :warn="sel.controllerSlot !== null && !controller?.connected"
-            :disabled="!editable"
-            @open="controllerPicker = true"
           >
-            <template #visual>
-              <span
-                class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface-2"
-              >
-                <component
-                  :is="sel.controllerSlot === null ? Shuffle : Gamepad2"
-                  class="size-5 text-text-muted"
-                />
-              </span>
+            {{ $t('automation.waitingHint') }}
+            <template #actions>
+              <UiButton size="sm" variant="ghost" @click="automation.cancel()">{{
+                $t('common.cancel')
+              }}</UiButton>
             </template>
-            <BatteryIndicator
-              v-if="controller?.connected && controller.wireless"
-              :battery="controller.battery"
-            />
-          </SetupTile>
+          </UiCallout>
+          <UiCallout
+            v-else-if="automation.state.error"
+            tone="danger"
+            :title="$t('automation.failed', { name: automation.state.profileName ?? '' })"
+            dismissible
+            @dismiss="automation.cancel()"
+          >
+            {{ errorText(automation.state.error.code, automation.state.error.message) }}
+          </UiCallout>
+        </Transition>
+        <Transition name="fade">
+          <UiCallout
+            v-if="view.phase === 'ended' && view.endedReason"
+            :tone="view.error ? 'warning' : 'success'"
+            dismissible
+            @dismiss="isolation.dismiss()"
+          >
+            {{ $t(`dashboard.ended.${view.endedReason}`) }}
+          </UiCallout>
+        </Transition>
+        <Transition name="fade">
+          <UiCallout
+            v-if="errorCodeShown"
+            tone="danger"
+            :title="$t('errors.title')"
+            dismissible
+            @dismiss="isolation.dismiss()"
+          >
+            {{ errorText(errorCodeShown, view.error?.message) }}
+          </UiCallout>
+        </Transition>
 
-          <SetupTile
-            :label="$t('dashboard.display')"
-            :title="display?.name ?? $t('dashboard.chooseDisplay')"
-            :subtitle="
-              display
-                ? `${display.bounds.width}×${display.bounds.height} · ${$t('displays.refresh', { hz: display.refreshRate })}`
-                : $t('dashboard.chooseDisplayHint')
-            "
-            :disabled="!editable"
-            @open="displayPicker = true"
-          >
-            <template #visual>
-              <span
-                class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface-2"
-              >
-                <component
-                  :is="display?.isLikelyTv ? Tv : Monitor"
-                  class="size-5 text-text-muted"
-                />
-              </span>
-            </template>
-            <p v-if="display" class="text-[12px] text-text-faint">
-              {{ sel.moveWindow ? $t('dashboard.moveWindow') : $t('displays.keep') }}
-            </p>
-            <p
-              v-if="isolation.live && view.audioDevice"
-              class="flex items-center gap-1.5 text-[12px] text-text-faint"
+        <!-- Session -->
+        <section class="rounded-2xl border border-line bg-surface p-5">
+          <div class="mb-5 flex items-center justify-between gap-6">
+            <div class="flex min-w-0 items-center gap-3">
+              <StatusPill :status="isolation.uiStatus" size="lg" />
+              <p class="text-[13px] text-text-muted">{{ statusDescription }}</p>
+            </div>
+            <UiTooltip
+              :text="isolation.live ? 'Ctrl+Enter' : (startDisabledReason ?? 'Ctrl+Enter')"
             >
-              <Volume2 class="size-3.5 shrink-0" aria-hidden="true" />
-              <span class="truncate">{{
-                $t('dashboard.audioOnDisplay', { name: view.audioDevice })
-              }}</span>
-            </p>
-          </SetupTile>
-        </div>
+              <span class="shrink-0">
+                <UiButton
+                  v-if="isolation.live"
+                  variant="danger"
+                  size="lg"
+                  :icon="Square"
+                  :loading="view.phase === 'stopping'"
+                  :disabled="view.phase === 'starting'"
+                  @click="toggleIsolation"
+                >
+                  {{ view.phase === 'stopping' ? $t('dashboard.stopping') : $t('dashboard.stop') }}
+                </UiButton>
+                <UiButton
+                  v-else
+                  variant="primary"
+                  size="lg"
+                  :icon="Play"
+                  :loading="isolation.busy || view.phase === 'checking'"
+                  :disabled="isolation.cannotStartReason !== null"
+                  @click="toggleIsolation"
+                >
+                  {{ isolation.busy ? $t('dashboard.starting') : $t('dashboard.start') }}
+                </UiButton>
+              </span>
+            </UiTooltip>
+          </div>
 
-        <!-- Compatibility of the chosen game -->
-        <div
-          v-if="
-            targetCompat &&
-            view.phase !== 'failed' &&
-            (targetCompat.kind !== null ||
-              targetCompat.lastTime ||
-              (isolation.check &&
-                (isolation.check.blockers.length || isolation.check.warnings.length)))
-          "
-          class="mt-4 flex flex-col gap-2"
-        >
-          <UiCallout
-            v-if="targetCompat.kind === 'blocked' && settings.settings.antiCheatProtection"
-            tone="danger"
-            :title="$t('apps.cannotIsolate')"
-          >
-            {{ $t('errors.antiCheat') }}
-          </UiCallout>
-          <UiCallout v-else-if="targetCompat.kind === 'launcher'" tone="warning">
-            {{ $t('compat.launcher') }}
-          </UiCallout>
-          <UiCallout v-else-if="targetCompat.kind === 'online'" tone="warning">
-            {{ $t('compat.online') }}
-          </UiCallout>
-          <UiCallout
+          <div class="flex items-stretch gap-3">
+            <SetupTile
+              :label="$t('dashboard.game')"
+              :title="shownTarget?.title ?? $t('dashboard.chooseGame')"
+              :subtitle="
+                shownTarget
+                  ? `${shownTarget.exeName} · ${$t('common.pid', { pid: shownTarget.pid })}`
+                  : $t('dashboard.chooseGameHint')
+              "
+              :empty="!shownTarget"
+              :warn="targetGone"
+              :disabled="!editable"
+              @open="gamePicker = true"
+            >
+              <template #visual>
+                <AppIcon
+                  v-if="shownTarget"
+                  :src="windows.iconFor(shownTarget.exePath)"
+                  :name="shownTarget.exeName"
+                  :size="40"
+                />
+                <span
+                  v-else
+                  class="flex size-10 items-center justify-center rounded-lg border border-dashed border-line-strong"
+                >
+                  <Play class="size-4 text-text-faint" />
+                </span>
+              </template>
+              <p v-if="targetGone" class="text-[12px] text-warning">
+                {{ $t('dashboard.gameGone') }}
+              </p>
+            </SetupTile>
+
+            <SetupTile
+              :label="$t('dashboard.controller')"
+              :title="
+                sel.controllerSlot === null
+                  ? $t('dashboard.anyController')
+                  : $t('common.slot', { n: sel.controllerSlot + 1 })
+              "
+              :subtitle="
+                sel.controllerSlot === null
+                  ? $t('dashboard.anyControllerHint')
+                  : controller?.connected
+                    ? $t(`controllers.kind.${controller.kind}`)
+                    : $t('controllers.notConnected')
+              "
+              :warn="sel.controllerSlot !== null && !controller?.connected"
+              :disabled="!editable"
+              @open="controllerPicker = true"
+            >
+              <template #visual>
+                <span
+                  class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface-2"
+                >
+                  <component
+                    :is="sel.controllerSlot === null ? Shuffle : Gamepad2"
+                    class="size-5 text-text-muted"
+                  />
+                </span>
+              </template>
+              <BatteryIndicator
+                v-if="controller?.connected && controller.wireless"
+                :battery="controller.battery"
+              />
+            </SetupTile>
+
+            <SetupTile
+              :label="$t('dashboard.display')"
+              :title="display?.name ?? $t('dashboard.chooseDisplay')"
+              :subtitle="
+                display
+                  ? `${display.bounds.width}×${display.bounds.height} · ${$t('displays.refresh', { hz: display.refreshRate })}`
+                  : $t('dashboard.chooseDisplayHint')
+              "
+              :disabled="!editable"
+              @open="displayPicker = true"
+            >
+              <template #visual>
+                <span
+                  class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface-2"
+                >
+                  <component
+                    :is="display?.isLikelyTv ? Tv : Monitor"
+                    class="size-5 text-text-muted"
+                  />
+                </span>
+              </template>
+              <p v-if="display" class="text-[12px] text-text-faint">
+                {{ sel.moveWindow ? $t('dashboard.moveWindow') : $t('displays.keep') }}
+              </p>
+              <p
+                v-if="isolation.live && view.audioDevice"
+                class="flex items-center gap-1.5 text-[12px] text-text-faint"
+              >
+                <Volume2 class="size-3.5 shrink-0" aria-hidden="true" />
+                <span class="truncate">{{
+                  $t('dashboard.audioOnDisplay', { name: view.audioDevice })
+                }}</span>
+              </p>
+            </SetupTile>
+          </div>
+
+          <!-- Compatibility of the chosen game -->
+          <div
             v-if="
-              !settings.settings.antiCheatProtection &&
-              (targetCompat.kind === 'blocked' || targetCompat.kind === 'online')
+              targetCompat &&
+              view.phase !== 'failed' &&
+              (targetCompat.kind !== null ||
+                targetCompat.lastTime ||
+                (isolation.check &&
+                  (isolation.check.blockers.length || isolation.check.warnings.length)))
             "
-            tone="danger"
+            class="mt-4 flex flex-col gap-2"
           >
-            {{ $t('compat.riskOff') }}
-          </UiCallout>
-          <UiCallout
-            v-if="targetCompat.lastTime && !isolation.check?.blockers.length"
-            :tone="targetCompat.lastTime.outcome === 'works' ? 'success' : 'info'"
+            <UiCallout
+              v-if="targetCompat.kind === 'blocked' && settings.settings.antiCheatProtection"
+              tone="danger"
+              :title="$t('apps.cannotIsolate')"
+            >
+              {{ $t('errors.antiCheat') }}
+            </UiCallout>
+            <UiCallout v-else-if="targetCompat.kind === 'launcher'" tone="warning">
+              {{ $t('compat.launcher') }}
+            </UiCallout>
+            <UiCallout v-else-if="targetCompat.kind === 'online'" tone="warning">
+              {{ $t('compat.online') }}
+            </UiCallout>
+            <UiCallout
+              v-if="
+                !settings.settings.antiCheatProtection &&
+                (targetCompat.kind === 'blocked' || targetCompat.kind === 'online')
+              "
+              tone="danger"
+            >
+              {{ $t('compat.riskOff') }}
+            </UiCallout>
+            <UiCallout
+              v-if="targetCompat.lastTime && !isolation.check?.blockers.length"
+              :tone="targetCompat.lastTime.outcome === 'works' ? 'success' : 'info'"
+            >
+              {{ $t(`compat.lastTime.${targetCompat.lastTime.outcome}`) }}
+            </UiCallout>
+            <UiCallout
+              v-for="b in isolation.check?.blockers ?? []"
+              :key="b.code"
+              tone="danger"
+              :title="$t('apps.cannotIsolate')"
+            >
+              {{ errorText(b.code, b.message) }}
+            </UiCallout>
+            <UiCallout v-for="w in isolation.check?.warnings ?? []" :key="w.code" tone="warning">
+              {{ $t(`warnings.${w.code}`) }}
+            </UiCallout>
+          </div>
+        </section>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
+          <UiCard
+            :title="$t('dashboard.protections')"
+            :description="$t('dashboard.protectionsHint')"
           >
-            {{ $t(`compat.lastTime.${targetCompat.lastTime.outcome}`) }}
-          </UiCallout>
-          <UiCallout
-            v-for="b in isolation.check?.blockers ?? []"
-            :key="b.code"
-            tone="danger"
-            :title="$t('apps.cannotIsolate')"
-          >
-            {{ errorText(b.code, b.message) }}
-          </UiCallout>
-          <UiCallout v-for="w in isolation.check?.warnings ?? []" :key="w.code" tone="warning">
-            {{ $t(`warnings.${w.code}`) }}
-          </UiCallout>
+            <FeatureList v-if="isolation.live" :reports="view.features" />
+            <FeatureList
+              v-else
+              :flags="sel.features"
+              :disabled="featureDisabled"
+              @toggle="isolation.setFeature"
+            />
+            <UiCallout
+              v-if="controllerUnread"
+              class="mt-4"
+              tone="warning"
+              :title="$t('compat.noReads.title')"
+            >
+              <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
+                <li v-for="tip in noReadsTips" :key="tip">{{ $t(`compat.noReads.${tip}`) }}</li>
+              </ul>
+            </UiCallout>
+            <div v-if="isolation.live && view.limitations.length" class="mt-4 flex flex-col gap-2">
+              <p class="text-[11.5px] font-medium tracking-wide text-text-faint uppercase">
+                {{ $t('dashboard.limitations') }}
+              </p>
+              <UiCallout v-for="l in view.limitations" :key="l" tone="warning">{{
+                $t(`limitations.${l}`)
+              }}</UiCallout>
+            </div>
+            <div v-if="isolation.live && view.warnings.length" class="mt-4 flex flex-col gap-2">
+              <p class="text-[11.5px] font-medium tracking-wide text-text-faint uppercase">
+                {{ $t('dashboard.warnings') }}
+              </p>
+              <UiCallout v-for="w in view.warnings" :key="w.code" tone="info">{{
+                $t(`warnings.${w.code}`)
+              }}</UiCallout>
+            </div>
+          </UiCard>
+
+          <UiCard :title="$t('dashboard.liveDiagnostics')">
+            <template #actions>
+              <UiButton size="sm" variant="ghost" @click="ui.diagnosticsOpen = true">{{
+                $t('dashboard.openDiagnostics')
+              }}</UiButton>
+            </template>
+            <SessionDiagnostics :view="view" />
+          </UiCard>
         </div>
-      </section>
-
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
-        <UiCard :title="$t('dashboard.protections')" :description="$t('dashboard.protectionsHint')">
-          <FeatureList v-if="isolation.live" :reports="view.features" />
-          <FeatureList
-            v-else
-            :flags="sel.features"
-            :disabled="featureDisabled"
-            @toggle="isolation.setFeature"
-          />
-          <UiCallout
-            v-if="controllerUnread"
-            class="mt-4"
-            tone="warning"
-            :title="$t('compat.noReads.title')"
-          >
-            <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
-              <li v-for="tip in noReadsTips" :key="tip">{{ $t(`compat.noReads.${tip}`) }}</li>
-            </ul>
-          </UiCallout>
-          <div v-if="isolation.live && view.limitations.length" class="mt-4 flex flex-col gap-2">
-            <p class="text-[11.5px] font-medium tracking-wide text-text-faint uppercase">
-              {{ $t('dashboard.limitations') }}
-            </p>
-            <UiCallout v-for="l in view.limitations" :key="l" tone="warning">{{
-              $t(`limitations.${l}`)
-            }}</UiCallout>
-          </div>
-          <div v-if="isolation.live && view.warnings.length" class="mt-4 flex flex-col gap-2">
-            <p class="text-[11.5px] font-medium tracking-wide text-text-faint uppercase">
-              {{ $t('dashboard.warnings') }}
-            </p>
-            <UiCallout v-for="w in view.warnings" :key="w.code" tone="info">{{
-              $t(`warnings.${w.code}`)
-            }}</UiCallout>
-          </div>
-        </UiCard>
-
-        <UiCard :title="$t('dashboard.liveDiagnostics')">
-          <template #actions>
-            <UiButton size="sm" variant="ghost" @click="ui.diagnosticsOpen = true">{{
-              $t('dashboard.openDiagnostics')
-            }}</UiButton>
-          </template>
-          <SessionDiagnostics :view="view" />
-        </UiCard>
       </div>
     </div>
 

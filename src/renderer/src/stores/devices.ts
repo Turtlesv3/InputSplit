@@ -67,10 +67,14 @@ export const useDevicesStore = defineStore('devices', () => {
   }
 
   async function refresh(): Promise<void> {
-    const [c, d] = await Promise.all([call('controllers:list'), call('displays:list')])
-    controllers.value = c
-    displays.value = d
-    loaded.value = true
+    const [c, d] = await Promise.allSettled([call('controllers:list'), call('displays:list')])
+    if (c.status === 'fulfilled') {
+      controllers.value = c.value
+      loaded.value = true
+    }
+    if (d.status === 'fulfilled') displays.value = d.value
+    if (c.status === 'rejected') throw c.reason
+    if (d.status === 'rejected') throw d.reason
   }
 
   async function refreshInputTools(): Promise<void> {
@@ -83,13 +87,28 @@ export const useDevicesStore = defineStore('devices', () => {
 
   async function measurePollingRate(slot: number): Promise<void> {
     pollingRate.value = { slot, value: 'measuring' }
-    await call('controllers:measureRate', slot)
+    try {
+      await call('controllers:measureRate', slot)
+    } catch (error) {
+      if (pollingRate.value?.slot === slot && pollingRate.value.value === 'measuring') {
+        pollingRate.value = null
+      }
+      throw error
+    }
   }
 
   async function startTest(slot: number): Promise<void> {
     testSlot.value = slot
     testState.value = null
-    await call('controllers:startTest', slot)
+    try {
+      await call('controllers:startTest', slot)
+    } catch (error) {
+      if (testSlot.value === slot) {
+        testSlot.value = null
+        testState.value = null
+      }
+      throw error
+    }
   }
 
   async function stopTest(): Promise<void> {

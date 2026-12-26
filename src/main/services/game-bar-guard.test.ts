@@ -1,7 +1,7 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { GameBarGuard, parseRegDword, type GameBarSetting } from './game-bar-guard'
 
 class FakeSetting implements GameBarSetting {
@@ -16,7 +16,16 @@ class FakeSetting implements GameBarSetting {
   }
 }
 
-const file = () => join(mkdtempSync(join(tmpdir(), 'gamebar-')), 'restore.json')
+const tempDirs: string[] = []
+const file = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gamebar-'))
+  tempDirs.push(dir)
+  return join(dir, 'restore.json')
+}
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
 
 describe('GameBarGuard', () => {
   it('turns the shortcut off during isolation and puts the old value back', async () => {

@@ -26,7 +26,8 @@ export class JsonFileStore<S extends z.ZodType> {
       text = await fs.readFile(this.path, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return this.defaults()
-      throw error
+      this.onWarning(`${this.path} could not be read (${String(error)}); using defaults`)
+      return this.defaults()
     }
     let json: unknown
     try {

@@ -16,9 +16,10 @@
 namespace inputsplit::proto {
 
 constexpr uint32_t kMagic = 0x4C505349;  // "ISPL" in little-endian
-constexpr uint16_t kProtocolVersion = 7;  // 2: DirectInput / Raw Input counters, 3: frame stats,
+constexpr uint16_t kProtocolVersion = 9;  // 2: DirectInput / Raw Input counters, 3: frame stats,
                                           // 4: tuning, 5: player order, 6: pad bridge,
-                                          // 7: keys in tuning
+                                          // 7: keys in tuning, 8: helper heartbeat,
+                                          // 9: pad bridge ownership/heartbeat/virtual pads
 
 // Pipe name prefix; the game PID (decimal) is appended.
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\InputSplit.Hook.";
@@ -31,6 +32,7 @@ enum class MessageType : uint16_t {
   Log = 5,        // DLL -> helper, diagnostic text
   FrameStats = 6, // helper -> DLL, start or stop measuring frames (the FPS overlay)
   Tuning = 7,     // helper -> DLL, stick/trigger dead zones and button remapping (XInput)
+  Heartbeat = 8,  // helper -> DLL, sent every second while the helper session is alive
 };
 
 // Features that the helper can request. Bit flags, combine with |.
@@ -96,6 +98,10 @@ struct ConfigureMessage {
 };
 
 struct DisableMessage {
+  Header header;
+};
+
+struct HeartbeatMessage {
   Header header;
 };
 
@@ -184,9 +190,12 @@ struct LogMessage {
 constexpr wchar_t kPadBridgeName[] = L"Local\\InputSplit.PadBridge";
 constexpr uint32_t kPadBridgeMagic = 0x44415042;  // "BPAD"
 
+// BridgedPad::flags
+constexpr uint8_t kPadVirtual = 1u << 0;  // a virtual pad an agent feeds, not a physical controller
+
 struct BridgedPad {
   uint32_t sequence;   // odd while the helper writes (read again if it changed or is odd)
-  uint32_t connected;  // 1 while a bridged controller holds this slot
+  uint32_t connected;  // 1 while a bridged controller (or virtual pad) holds this slot
   uint32_t packet;     // XINPUT_STATE::dwPacketNumber
   uint16_t buttons;    // XINPUT_GAMEPAD layout (plus 0x0400 Guide)
   uint8_t leftTrigger;
@@ -197,28 +206,45 @@ struct BridgedPad {
   int16_t thumbRY;
   uint16_t vendorId;
   uint16_t productId;
-  // Written by the hook (XInputSetState), read by the helper.
+  // Written by the hook (XInputSetState), read by the helper / the pad's owner.
   uint32_t rumbleSequence;
   uint16_t rumbleLeft;   // low-frequency (strong) motor
   uint16_t rumbleRight;  // high-frequency (weak) motor
-  uint32_t reserved;
+  // XINPUT_BATTERY_INFORMATION values; batteryType 0xFF = the controller reports no battery.
+  uint8_t batteryType;
+  uint8_t batteryLevel;
+  uint8_t wireless;
+  uint8_t flags;         // kPadVirtual
+  uint32_t ownerPid;     // helper process owning a virtual pad; 0 for physical pads
 };
 
+// Header fields are written by the helper while it owns the section. `heartbeat` is a
+// GetTickCount64() value refreshed every ~100 ms; the hook treats the bridge as stale when
+// it is older than ~5 s, the owner PID is 0, or the header is invalid. A restarted helper
+// rewrites the header (new ownerPid/generation/heartbeat) before publishing any pad, so a
+// consumer holding an old view recovers without replacing the section.
 struct PadBridgeMemory {
   uint32_t magic;
   uint32_t version;  // kProtocolVersion
+  uint32_t ownerPid;  // helper process currently owning the section; 0 = released
+  uint32_t generation;  // incremented on every helper enable
+  uint64_t ownerStartTime;  // helper process creation time (FILETIME), for diagnostics
+  uint64_t heartbeat;  // GetTickCount64() when the helper last refreshed the section
+  uint32_t heartbeatIntervalMs;  // refresh period (100 ms)
+  uint32_t reserved0;
   BridgedPad slots[4];
 };
-
 #pragma pack(pop)
 
 static_assert(sizeof(Header) == 16, "Header layout changed");
 static_assert(sizeof(HelloMessage) == 40, "HelloMessage layout changed");
 static_assert(sizeof(ConfigureMessage) == 32, "ConfigureMessage layout changed");
+static_assert(sizeof(DisableMessage) == 16, "DisableMessage layout changed");
+static_assert(sizeof(HeartbeatMessage) == 16, "HeartbeatMessage layout changed");
 static_assert(sizeof(FrameStatsMessage) == 24, "FrameStatsMessage layout changed");
 static_assert(sizeof(TuningMessage) == 72, "TuningMessage layout changed");
-static_assert(sizeof(BridgedPad) == 40, "BridgedPad layout changed");
-static_assert(sizeof(PadBridgeMemory) == 168, "PadBridgeMemory layout changed");
+static_assert(sizeof(BridgedPad) == 44, "BridgedPad layout changed");
+static_assert(sizeof(PadBridgeMemory) == 216, "PadBridgeMemory layout changed");
 static_assert(sizeof(StatusMessage) == 160, "StatusMessage layout changed");
 static_assert(sizeof(LogMessage) == 504, "LogMessage layout changed");
 
@@ -245,6 +271,7 @@ inline uint16_t ValidateMessage(const void* data, uint32_t bytes) {
     case MessageType::Hello: return bytes == sizeof(HelloMessage) ? header->type : 0;
     case MessageType::Configure: return bytes == sizeof(ConfigureMessage) ? header->type : 0;
     case MessageType::Disable: return bytes == sizeof(DisableMessage) ? header->type : 0;
+    case MessageType::Heartbeat: return bytes == sizeof(HeartbeatMessage) ? header->type : 0;
     case MessageType::Status: return bytes == sizeof(StatusMessage) ? header->type : 0;
     case MessageType::Log: return bytes == sizeof(LogMessage) ? header->type : 0;
     case MessageType::FrameStats: return bytes == sizeof(FrameStatsMessage) ? header->type : 0;

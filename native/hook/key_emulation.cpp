@@ -39,14 +39,15 @@ bool IsExtendedKey(UINT vk) {
 }
 
 void PostKey(UINT vk, bool down) {
-  g_down[vk].store(down, std::memory_order_relaxed);
   HWND game = GameWindow();
-  if (game == nullptr) return;
+  if (game == nullptr) return;  // nothing delivered yet: the next poll retries the press/release
   LPARAM lParam = 1 | (static_cast<LPARAM>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) & 0xFF) << 16) |
                   static_cast<LPARAM>(proto::kSyntheticKeyBit);
   if (IsExtendedKey(vk)) lParam |= 1 << 24;
   if (!down) lParam |= (static_cast<LPARAM>(1) << 30) | (static_cast<LPARAM>(1) << 31);
-  PostMessageW(game, down ? WM_KEYDOWN : WM_KEYUP, vk, lParam);
+  // Only record what the game was actually told; a failed post is retried on the next poll.
+  if (!PostMessageW(game, down ? WM_KEYDOWN : WM_KEYUP, vk, lParam)) return;
+  g_down[vk].store(down, std::memory_order_relaxed);
 }
 
 void ReleaseAll() {

@@ -53,10 +53,9 @@ InputSplit fixes both, **inside the chosen game only**:
 | 🪟 **No pause on focus loss** | The game is never told that another window became active. |
 | ⌨️ **Keyboard and mouse stay yours** | The game cannot see typing, mouse movement or clicks. |
 | 🖱️ **Cursor protected** | The game cannot re-centre or trap the shared mouse pointer. |
-| 🎯 **One controller per game** | The chosen controller becomes the game's player 1. |
+| 🎯 **One controller per game** | The chosen controller becomes the game's player 1; other connected controllers also play as player 1. |
 | 🕹️ **Most gamepads** | Xbox and other XInput controllers, plus DirectInput and HID gamepads. |
 | 🧩 **64-bit and 32-bit games** | Both kinds of games are supported. |
-| 🌍 **11 languages** | English, Українська, Русский, Español, Deutsch, Français, Português (Brasil), Polski, Türkçe, 简体中文, 日本語. Uses your Windows language by default; change it in Settings. |
 | 📺 **Right screen** | Optionally moves the game window to the TV and puts it back afterwards. If the TV has speakers, the game's sound plays there too, while everything else stays on your usual speakers. |
 
 Pick the game, pick the controller, press **Start isolation**. That's it. A short setup wizard
@@ -68,9 +67,9 @@ Once a game has a profile, it gets even simpler:
   Games and GOG Galaxy, so you pick a game instead of hunting for its `.exe`.
 - **Play** on a profile (or in the tray menu) starts the game and isolates it as soon as its
   window appears. Profiles can also start isolation **automatically** whenever the game opens.
-- **From the couch:** hold **LB + RB + View** for 2 seconds to start or stop isolation. The
+- **From the couch:** hold **LB + RB**, then tap **View** to start or stop isolation. The
   controller vibrates once when isolation is on and twice when it is off.
-- **FPS and input latency:** hold **LB + RB + Menu** for 1 second in a game to show or hide
+- **FPS and input latency:** hold **LB + RB**, then tap **Menu** in a game to show or hide
   FPS, frame time and input latency in the corner of that game's screen (windowed and
   borderless games). The latency is measured inside the PC, from the game reading a new
   button press to it handing over the frame; the controller, cable and TV add their own delay
@@ -78,7 +77,8 @@ Once a game has a profile, it gets even simpler:
 - **Tray:** closing the window keeps InputSplit in the tray, where you can start a profile,
   stop isolation or quit. It can also **start with Windows**, hidden in the tray.
 - Windows **notifications** when isolation starts or ends.
-- **Updates:** InputSplit checks GitHub for new versions and installs them for you.
+- **Updates:** InputSplit checks GitHub for new versions, downloads them in the background
+  and installs them when you restart it.
 - The game picker marks launchers, online games and games that worked (or not) the last time
   on this PC.
 - Each profile shows how long the game has been **played** with InputSplit.
@@ -86,7 +86,7 @@ Once a game has a profile, it gets even simpler:
   them on another PC.
 - **Report a problem** (About or Settings) saves a diagnostics report and opens a GitHub issue
   with the details filled in.
-- **Two players:** turn on Settings → Controllers → **Two players** to isolate two games at
+- **Two players:** turn on Settings → Controller → **Two players** to isolate two games at
   once, each locked to its own controller. The dashboard gets a tab per player, and each
   player's controller shortcut starts or stops their own game. For the **same game on both
   screens**, press **Play** on its profile again: InputSplit starts a second copy for the other
@@ -131,13 +131,17 @@ InputSplit loads a small component (`InputSplitHook64.dll`, or `InputSplitHook32
 
 1. swallows the "you lost focus" window messages,
 2. answers "yes" when the game asks whether it is the active window,
-3. keeps XInput enabled and binds the game's player 1 to the chosen controller, and keeps
+3. keeps XInput enabled and binds the game's player 1 to the chosen controller (every connected
+   controller also drives player 1), and keeps
    DirectInput and HID (Raw Input) controllers working in the background,
 4. hides keyboard and mouse input (messages, key-state polling, Raw Input),
 5. ignores attempts to move or confine the cursor.
 
-Nothing outside the game is changed: no global keyboard hooks, no input locking, no display
-reconfiguration, no administrator rights. Everything is undone when you press **Stop**.
+Nothing outside the game is left changed: no global keyboard hooks, no input locking, no display
+reconfiguration, no administrator rights. While a game is isolated, InputSplit temporarily turns
+off the user-level Xbox-button Game Bar shortcut (`HKCU\Software\Microsoft\GameBar\UseNexusForGameBarEnabled`)
+and may point only that game's audio output at the TV's speakers; both are put back when you press
+**Stop**, and the Game Bar value is restored after a crash or on the next start.
 
 **Safety net:** if InputSplit crashes, is killed, or you press **Ctrl+Alt+Shift+Q**, the
 component inside the game switches itself off immediately and the game behaves normally
@@ -189,6 +193,9 @@ issue yourself.
   queries, not in games that read the keyboard through Raw Input or DirectInput.
 - A **second copy of the same game** starts only if the game allows it; InputSplit does not
   change the game to make it.
+- InputSplit requests no administrator rights. If it is started as administrator, the
+  unsigned helper and hook DLLs are loaded with those rights from the install folder; run an
+  elevated copy only from a folder standard users cannot modify.
 
 ## Install
 
@@ -216,13 +223,23 @@ yet. Choose **More info → Run anyway** if you downloaded it from the link abov
 ## Build from source
 
 Requirements: Node.js 22+, and for the native layer on Windows: Visual Studio 2022 (or Build
-Tools) with the C++ workload and CMake.
+Tools) with the C++ workload and CMake. For the WPF desktop shell in `desktop/`: the .NET 9
+SDK (or Visual Studio 2022 with the .NET desktop development workload).
 
 ```powershell
 npm ci
 npm run build:native   # MSVC build of the helper and hook DLL → resources/native
 npm run dev            # run the app with hot reload
 npm run dist:win       # installer in dist/
+```
+
+The native Windows shell in `desktop/` (WPF, .NET 9) reuses the same helper and hook DLLs
+and the same `%APPDATA%\inputsplit\` data — see [desktop/README.md](desktop/README.md):
+
+```powershell
+dotnet build desktop/InputSplit.sln -c Release
+dotnet run --project desktop/src/InputSplit.App/InputSplit.App.csproj -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1  # stages artifacts/desktop
 ```
 
 Developing the UI on macOS/Linux:
@@ -232,22 +249,35 @@ npm ci
 npm run dev:simulated  # simulated backend, development builds only, clearly labelled in the UI
 ```
 
-Checks: `npm run lint`, `npm run typecheck`, `npm test`. The native code can also be
-cross-compiled on Linux with MinGW (`npm run build:native`) for compile checks.
+Checks: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`. Native
+tests: `native/build/bin/inputsplit-native-tests.exe` (built by `npm run build:native`).
+Desktop tests and smoke:
+`dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release` and
+`dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release`. The
+native code can also be cross-compiled on Linux with MinGW (`npm run build:native`) for
+compile checks.
 
 Releases: a new release is built and published automatically on every push to `main` (version
 `<major>.<minor>.<n>`: major.minor comes from `package.json`, `n` counts up). To start a new line,
 bump `version` in `package.json` (e.g. to `0.2.0`); to release a specific version, push a tag such
-as `v0.2.0`.
+as `v0.2.0`. Versions must be `x.y.z`, and the workflow refuses to reuse an existing release.
+After publishing, it regenerates the Scoop and winget manifests with
+`scripts/release-manifests.mjs` and pushes them to `main` as
+`chore(release): manifests for v<version> [skip ci]`. That commit only touches `bucket/` and
+`packaging/`, which the release workflow ignores, so it does not start another release.
 
 ## Project structure
 
 ```
-native/       C++ (CMake): hook DLL, helper process, probe test app
+native/       C++ (CMake): hook DLL, helper process, probe test app, native tests
 src/shared/   domain model, typed IPC contract, status logic (shared by main and UI)
 src/main/     Electron main process: helper supervision, session state machine, storage
 src/preload/  the minimal, whitelisted bridge between UI and main
 src/renderer/ Vue 3 UI (Pinia, Reka UI, Tailwind CSS, Lucide)
+desktop/      WPF (.NET 9) shell reusing the helper and hook DLLs
+packaging/    winget manifests; bucket/ is the Scoop manifest
+scripts/      build, release, manifest and license scripts, and PoC test helpers
+site/         website (English and Russian)
 docs/         research, architecture, roadmap, test plan, compatibility matrix
 ```
 
@@ -255,6 +285,8 @@ docs/         research, architecture, roadmap, test plan, compatibility matrix
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap and MVP criteria](docs/ROADMAP.md)
 - [Testing on real hardware](docs/TESTING.md)
+- [Desktop shell (WPF)](desktop/README.md)
+- [Package manager manifests](packaging/README.md)
 
 ## Credits
 

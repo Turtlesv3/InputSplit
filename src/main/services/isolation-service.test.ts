@@ -223,6 +223,106 @@ describe('IsolationService', () => {
     expect(service.lastStart()).toEqual(input)
   })
 
+  it('emits a single outcome when two end events arrive before the window is restored', async () => {
+    const { backend, service } = setup()
+    const outcomes: unknown[] = []
+    service.outcomes.on((o) => outcomes.push(o))
+    await service.start(input)
+
+    let release!: () => void
+    backend.handlers.restoreWindowRect = () =>
+      new Promise((resolve) => {
+        release = () => resolve({ restored: true })
+      })
+    const ended = {
+      name: 'sessionEnded' as const,
+      data: { sessionId: 7, pid: 42, reason: 'stopped' as const },
+    }
+    backend.events.emit(ended)
+    backend.events.emit(ended)
+    await vi.waitFor(() =>
+      expect(backend.calls.some((c) => c.method === 'restoreWindowRect')).toBe(true),
+    )
+    release()
+    await vi.waitFor(() => expect(service.get().phase).toBe('ended'))
+    expect(outcomes).toEqual([{ exeName: 'game.exe', outcome: 'works' }])
+  })
+
+  it('cancels a start that is stopped while the target is being checked', async () => {
+    const { backend, service } = setup()
+    let release!: () => void
+    backend.handlers.checkTarget = () =>
+      new Promise((resolve) => {
+        release = () =>
+          resolve({
+            pid: 42,
+            exePath: 'C:\\Games\\game.exe',
+            architecture: 'x64',
+            blockers: [],
+            warnings: [],
+            antiCheat: null,
+          })
+      })
+    const starting = service.start(input)
+    await vi.waitFor(() => expect(backend.calls.some((c) => c.method === 'checkTarget')).toBe(true))
+    const stopped = await service.stop()
+    expect(stopped.phase).toBe('ended')
+    release()
+    await starting
+    expect(service.get().phase).toBe('ended')
+    expect(service.get().endedReason).toBe('stopped')
+    expect(backend.calls.some((c) => c.method === 'startIsolation')).toBe(false)
+  })
+
+  it('stops the helper session when stopped while the helper was starting it', async () => {
+    const { backend, service } = setup()
+    let release!: () => void
+    backend.handlers.startIsolation = () =>
+      new Promise((resolve) => {
+        release = () => resolve(sessionStatus())
+      })
+    const starting = service.start(input)
+    await vi.waitFor(() =>
+      expect(backend.calls.some((c) => c.method === 'startIsolation')).toBe(true),
+    )
+    const stopped = await service.stop()
+    expect(stopped.phase).toBe('ended')
+    release()
+    await starting
+    expect(
+      backend.calls.find(
+        (c) => c.method === 'stopIsolation' && (c.params as { sessionId: number }).sessionId === 7,
+      ),
+    ).toBeDefined()
+    expect(service.get()).toMatchObject({ phase: 'ended', endedReason: 'stopped', sessionId: null })
+  })
+
+  it('restores the window and leaves the ended view alone when stopped while moving it', async () => {
+    const { backend, service } = setup()
+    let release!: () => void
+    backend.handlers.moveWindow = () =>
+      new Promise((resolve) => {
+        release = () =>
+          resolve({
+            previous: { x: 0, y: 0, width: 800, height: 600 },
+            current: { x: 3840, y: 0, width: 3840, height: 2160 },
+          })
+      })
+    const starting = service.start(input)
+    await vi.waitFor(() => expect(backend.calls.some((c) => c.method === 'moveWindow')).toBe(true))
+    const stopped = await service.stop()
+    expect(stopped.phase).toBe('ended')
+    release()
+    await starting
+    expect(service.get()).toMatchObject({ phase: 'ended', windowMoved: false })
+    const restores = backend.calls.filter((c) => c.method === 'restoreWindowRect')
+    expect(restores).toHaveLength(1)
+    expect(restores[0]?.params).toEqual({
+      hwnd: 1,
+      rect: { x: 0, y: 0, width: 800, height: 600 },
+    })
+  })
+
   describe('with anti-cheat protection off', () => {
     function unprotected(accept: boolean) {
       const t = setup()

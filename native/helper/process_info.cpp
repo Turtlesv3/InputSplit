@@ -77,6 +77,28 @@ bool Contains(const std::wstring& haystack, const wchar_t* needle) {
   return haystack.find(needle) != std::wstring::npos;
 }
 
+// Everyday desktop applications are never suggested as games and are not searched for
+// game modules, so their module list is skipped while listing windows.
+bool IsKnownNonGameExe(const std::wstring& lowerExe) {
+  static const wchar_t* const kNotGames[] = {
+      L"chrome.exe", L"msedge.exe", L"firefox.exe", L"opera.exe", L"brave.exe", L"vivaldi.exe",
+      L"code.exe", L"devenv.exe", L"explorer.exe", L"telegram.exe", L"discord.exe",
+      L"slack.exe", L"spotify.exe", L"steam.exe", L"steamwebhelper.exe",
+      L"epicgameslauncher.exe", L"notepad.exe", L"notepad++.exe", L"windowsterminal.exe",
+      L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"idea64.exe", L"rider64.exe",
+      L"pycharm64.exe", L"webstorm64.exe", L"obs64.exe", L"ms-teams.exe", L"teams.exe",
+      L"outlook.exe", L"winword.exe", L"excel.exe", L"powerpnt.exe", L"inputsplit.exe",
+      L"applicationframehost.exe", L"systemsettings.exe", L"textinputhost.exe",
+      L"shellexperiencehost.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
+      L"galaxyclient.exe", L"eadesktop.exe", L"ubisoftconnect.exe", L"battle.net.exe",
+      L"xboxpcapp.exe", L"gamebar.exe", L"taskmgr.exe", L"mstsc.exe", L"zoom.exe",
+      L"whatsapp.exe", L"figma.exe", L"notion.exe", L"obsidian.exe", L"cursor.exe"};
+  for (const wchar_t* name : kNotGames) {
+    if (lowerExe == name) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 const char* ArchitectureName(Architecture arch) {
@@ -124,7 +146,9 @@ ProcessDetails QueryProcess(DWORD pid, bool withModules) {
                                     PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
                                 FALSE, pid));
   details.canInject = full.valid();
-  if (withModules && full.valid()) details.modules = QueryModules(full.get());
+  if (withModules && full.valid() && !IsKnownNonGameExe(ToLower(details.exeName))) {
+    details.modules = QueryModules(full.get());
+  }
   return details;
 }
 
@@ -139,22 +163,7 @@ GameGuess GuessGame(const ProcessDetails& process, bool borderlessFullscreen) {
   const std::wstring exe = ToLower(process.exeName);
 
   // Everyday desktop applications are never suggested as games.
-  static const wchar_t* const kNotGames[] = {
-      L"chrome.exe", L"msedge.exe", L"firefox.exe", L"opera.exe", L"brave.exe", L"vivaldi.exe",
-      L"code.exe", L"devenv.exe", L"explorer.exe", L"telegram.exe", L"discord.exe",
-      L"slack.exe", L"spotify.exe", L"steam.exe", L"steamwebhelper.exe",
-      L"epicgameslauncher.exe", L"notepad.exe", L"notepad++.exe", L"windowsterminal.exe",
-      L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"idea64.exe", L"rider64.exe",
-      L"pycharm64.exe", L"webstorm64.exe", L"obs64.exe", L"ms-teams.exe", L"teams.exe",
-      L"outlook.exe", L"winword.exe", L"excel.exe", L"powerpnt.exe", L"inputsplit.exe",
-      L"applicationframehost.exe", L"systemsettings.exe", L"textinputhost.exe",
-      L"shellexperiencehost.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
-      L"galaxyclient.exe", L"eadesktop.exe", L"ubisoftconnect.exe", L"battle.net.exe",
-      L"xboxpcapp.exe", L"gamebar.exe", L"taskmgr.exe", L"mstsc.exe", L"zoom.exe",
-      L"whatsapp.exe", L"figma.exe", L"notion.exe", L"obsidian.exe", L"cursor.exe"};
-  for (const wchar_t* name : kNotGames) {
-    if (exe == name) return guess;
-  }
+  if (IsKnownNonGameExe(exe)) return guess;
 
   auto add = [&](int points, const char* hint) {
     guess.score += points;

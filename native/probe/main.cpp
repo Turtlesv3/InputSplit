@@ -15,8 +15,9 @@
 // Every number on screen is also appended once per second to %TEMP%\InputSplitProbe.log,
 // so test results can be attached to bug reports and docs/COMPATIBILITY.md.
 //
-// "Really in background" is measured with GetGUIThreadInfo, which InputSplit does not hook,
-// so the probe can tell the truth even while its focus queries are being spoofed.
+// "Really in background" is measured with GetGUIThreadInfo. While the hook DLL is loaded,
+// the probe calls its InputSplitRealGetGUIThreadInfo export (the unhooked original), so it
+// can tell the truth even while its focus queries are being spoofed.
 //
 // Flags:
 //   --always-poll        read XInput even while paused, never call XInputEnable: measures
@@ -38,9 +39,11 @@ namespace {
 
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using XInputEnableFn = void(WINAPI*)(BOOL);
+using RealGUIThreadInfoFn = BOOL(WINAPI*)(DWORD, GUITHREADINFO*);
 
 XInputGetStateFn g_xinputGetState = nullptr;
 XInputEnableFn g_xinputEnable = nullptr;
+RealGUIThreadInfoFn g_realGuiThreadInfo = nullptr;
 
 bool g_useXInputEnable = true;
 bool g_fpsCursor = false;
@@ -92,9 +95,19 @@ wchar_t g_logPath[MAX_PATH];
 FILE* g_log = nullptr;
 
 bool ReallyInBackground(HWND self) {
+  if (g_realGuiThreadInfo == nullptr) {
+    HMODULE hook = GetModuleHandleW(sizeof(void*) == 8 ? L"InputSplitHook64.dll"
+                                                      : L"InputSplitHook32.dll");
+    if (hook != nullptr) {
+      g_realGuiThreadInfo = reinterpret_cast<RealGUIThreadInfoFn>(
+          GetProcAddress(hook, "InputSplitRealGetGUIThreadInfo"));
+    }
+  }
   GUITHREADINFO info{};
   info.cbSize = sizeof(info);
-  if (!GetGUIThreadInfo(0, &info)) return false;
+  BOOL ok = g_realGuiThreadInfo != nullptr ? g_realGuiThreadInfo(0, &info)
+                                           : GetGUIThreadInfo(0, &info);
+  if (!ok) return false;
   return info.hwndActive != self;
 }
 

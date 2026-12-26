@@ -7,7 +7,8 @@
 //   1. Window messages pulled with GetMessage/PeekMessage  -> turned into WM_NULL
 //   2. Polling: GetAsyncKeyState / GetKeyState / GetKeyboardState -> "nothing pressed"
 //   3. Raw Input: GetRawInputData / GetRawInputBuffer -> keyboard/mouse records neutralised
-//   4. Cursor polling: GetCursorPos -> frozen point in the middle of the game window
+//   4. Cursor polling: GetCursorPos / GetCursorInfo / GetPhysicalCursorPos -> frozen point in
+//      the middle of the game window
 //   (5. Messages *sent* directly to the window procedure are handled in activation_shield.cpp)
 //
 // Origin: ProtoInput MessageFilterHook.cpp (WM_NULL trick), GetAsyncKeyStateHook.cpp,
@@ -29,6 +30,8 @@ using GetKeyboardStateFn = BOOL(WINAPI*)(PBYTE);
 using GetRawInputDataFn = UINT(WINAPI*)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
 using GetRawInputBufferFn = UINT(WINAPI*)(PRAWINPUT, PUINT, UINT);
 using GetCursorPosFn = BOOL(WINAPI*)(LPPOINT);
+using GetCursorInfoFn = BOOL(WINAPI*)(PCURSORINFO);
+using GetPhysicalCursorPosFn = BOOL(WINAPI*)(LPPOINT);
 
 GetMessageFn g_realGetMessageW = nullptr;
 GetMessageFn g_realGetMessageA = nullptr;
@@ -40,6 +43,8 @@ GetKeyboardStateFn g_realGetKeyboardState = nullptr;
 GetRawInputDataFn g_realGetRawInputData = nullptr;
 GetRawInputBufferFn g_realGetRawInputBuffer = nullptr;
 GetCursorPosFn g_realGetCursorPos = nullptr;
+GetCursorInfoFn g_realGetCursorInfo = nullptr;
+GetPhysicalCursorPosFn g_realGetPhysicalCursorPos = nullptr;
 
 bool IsMouseButtonKey(int vk) {
   return vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 ||
@@ -217,9 +222,9 @@ UINT WINAPI DetourGetRawInputBuffer(PRAWINPUT data, PUINT size, UINT headerSize)
   UINT count = g_realGetRawInputBuffer(data, size, headerSize);
   if (data != nullptr && count != static_cast<UINT>(-1)) {
     RAWINPUT* record = data;
-    const size_t headerSize = BufferHeaderSize();
+    const size_t recordHeaderSize = BufferHeaderSize();
     for (UINT i = 0; i < count; ++i) {
-      NeutraliseRawRecord(record, reinterpret_cast<BYTE*>(record) + headerSize);
+      NeutraliseRawRecord(record, reinterpret_cast<BYTE*>(record) + recordHeaderSize);
       record = NextRawRecord(record);
     }
   }
@@ -228,19 +233,39 @@ UINT WINAPI DetourGetRawInputBuffer(PRAWINPUT data, PUINT size, UINT headerSize)
 
 // --- 4. Cursor position -------------------------------------------------------------------
 
+// A fixed point at the centre of the game's client area: camera code that measures cursor
+// movement sees none, and every cursor query agrees on where "the cursor" is.
+bool FrozenCursorPoint(POINT* point) {
+  HWND game = GameWindow();
+  RECT client{};
+  if (game == nullptr || !GetClientRect(game, &client)) return false;
+  point->x = (client.right - client.left) / 2;
+  point->y = (client.bottom - client.top) / 2;
+  ClientToScreen(game, point);
+  return true;
+}
+
 BOOL WINAPI DetourGetCursorPos(LPPOINT point) {
-  if (point != nullptr && IsActive(proto::kFeatureBlockMouse)) {
-    HWND game = GameWindow();
-    RECT client{};
-    if (game != nullptr && GetClientRect(game, &client)) {
-      // A fixed point: camera code that measures cursor movement sees none.
-      point->x = (client.right - client.left) / 2;
-      point->y = (client.bottom - client.top) / 2;
-      ClientToScreen(game, point);
-      return TRUE;
-    }
+  if (point != nullptr && IsActive(proto::kFeatureBlockMouse) && FrozenCursorPoint(point)) {
+    return TRUE;
   }
   return g_realGetCursorPos(point);
+}
+
+BOOL WINAPI DetourGetCursorInfo(PCURSORINFO info) {
+  BOOL result = g_realGetCursorInfo(info);
+  if (result && info != nullptr && IsActive(proto::kFeatureBlockMouse)) {
+    POINT frozen{};
+    if (FrozenCursorPoint(&frozen)) info->ptScreenPos = frozen;  // keep flags and cursor handle
+  }
+  return result;
+}
+
+BOOL WINAPI DetourGetPhysicalCursorPos(LPPOINT point) {
+  if (point != nullptr && IsActive(proto::kFeatureBlockMouse) && FrozenCursorPoint(point)) {
+    return TRUE;
+  }
+  return g_realGetPhysicalCursorPos(point);
 }
 
 }  // namespace
@@ -260,20 +285,25 @@ bool InstallInputBlockHooks() {
   static bool installed = false;
   if (installed) return true;
   const wchar_t* user32 = L"user32.dll";
-  bool ok =
-      CreateApiHook(user32, "GetMessageW", &DetourGetMessageW, &g_realGetMessageW) &&
-      CreateApiHook(user32, "GetMessageA", &DetourGetMessageA, &g_realGetMessageA) &&
-      CreateApiHook(user32, "PeekMessageW", &DetourPeekMessageW, &g_realPeekMessageW) &&
-      CreateApiHook(user32, "PeekMessageA", &DetourPeekMessageA, &g_realPeekMessageA) &&
-      CreateApiHook(user32, "GetAsyncKeyState", &DetourGetAsyncKeyState, &g_realGetAsyncKeyState) &&
-      CreateApiHook(user32, "GetKeyState", &DetourGetKeyState, &g_realGetKeyState) &&
-      CreateApiHook(user32, "GetKeyboardState", &DetourGetKeyboardState, &g_realGetKeyboardState) &&
-      CreateApiHook(user32, "GetRawInputData", &DetourGetRawInputData, &g_realGetRawInputData) &&
-      CreateApiHook(user32, "GetRawInputBuffer", &DetourGetRawInputBuffer, &g_realGetRawInputBuffer) &&
-      CreateApiHook(user32, "GetCursorPos", &DetourGetCursorPos, &g_realGetCursorPos) &&
-      ApplyQueuedHooks();
-  installed = ok;
-  return ok;
+  bool ok = CreateApiHook(user32, "GetMessageW", &DetourGetMessageW, &g_realGetMessageW);
+  ok = CreateApiHook(user32, "GetMessageA", &DetourGetMessageA, &g_realGetMessageA) && ok;
+  ok = CreateApiHook(user32, "PeekMessageW", &DetourPeekMessageW, &g_realPeekMessageW) && ok;
+  ok = CreateApiHook(user32, "PeekMessageA", &DetourPeekMessageA, &g_realPeekMessageA) && ok;
+  ok = CreateApiHook(user32, "GetAsyncKeyState", &DetourGetAsyncKeyState,
+                     &g_realGetAsyncKeyState) && ok;
+  ok = CreateApiHook(user32, "GetKeyState", &DetourGetKeyState, &g_realGetKeyState) && ok;
+  ok = CreateApiHook(user32, "GetKeyboardState", &DetourGetKeyboardState,
+                     &g_realGetKeyboardState) && ok;
+  ok = CreateApiHook(user32, "GetRawInputData", &DetourGetRawInputData, &g_realGetRawInputData) && ok;
+  ok = CreateApiHook(user32, "GetRawInputBuffer", &DetourGetRawInputBuffer,
+                     &g_realGetRawInputBuffer) && ok;
+  ok = CreateApiHook(user32, "GetCursorPos", &DetourGetCursorPos, &g_realGetCursorPos) && ok;
+  ok = CreateApiHook(user32, "GetCursorInfo", &DetourGetCursorInfo, &g_realGetCursorInfo) && ok;
+  ok = CreateApiHook(user32, "GetPhysicalCursorPos", &DetourGetPhysicalCursorPos,
+                     &g_realGetPhysicalCursorPos) && ok;
+  const bool applied = ApplyQueuedHooks();
+  installed = ok && applied;
+  return installed;
 }
 
 }  // namespace inputsplit::hook

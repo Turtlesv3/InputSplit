@@ -1,6 +1,6 @@
-// Walks every screen in every interface language with the simulated backend and reports
-// text that spills out of (or is cut off by) its button, badge or panel.
-// Usage: npm run build && xvfb-run -a node scripts/check-layout.mjs [--locales ru,de] [--shots dir]
+// Walks every screen with the simulated backend and reports text that spills out of
+// (or is cut off by) its button, badge or panel.
+// Usage: npm run build && xvfb-run -a node scripts/check-layout.mjs [--shots dir]
 // Exit code 1 when something overflows.
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,31 +16,18 @@ const option = (name) => {
 }
 const shotsDir = option('--shots') ? resolve(option('--shots')) : null
 
-// The locale files are TypeScript; bundle them once so this script can read the texts.
+// The text file is TypeScript; bundle it once so this script can read the texts.
 const work = mkdtempSync(join(tmpdir(), 'inputsplit-layout-'))
 const bundle = join(work, 'texts.mjs')
 await build({
-  stdin: {
-    // Only the plain text modules: index.ts would drag in vue-i18n.
-    contents: `${['en', 'uk', 'ru', 'es', 'de', 'fr', 'pt-BR', 'pl', 'tr', 'zh-CN', 'ja']
-      .map((l) => `export * from './src/renderer/src/i18n/${l}.ts'`)
-      .join('\n')}
-      export { LOCALES, LOCALE_NAMES } from './src/shared/locales.ts'`,
-    resolveDir: process.cwd(),
-    loader: 'ts',
-  },
+  entryPoints: ['src/renderer/src/i18n/en.ts'],
   bundle: true,
   format: 'esm',
   platform: 'node',
   outfile: bundle,
-  alias: { '@shared': './src/shared' },
   logLevel: 'error',
 })
-const texts = await import(pathToFileURL(bundle).href)
-const messages = Object.fromEntries(
-  texts.LOCALES.map((locale) => [locale, texts[locale.replace('-', '')]]),
-)
-const locales = option('--locales')?.split(',') ?? texts.LOCALES
+const { en: m } = await import(pathToFileURL(bundle).href)
 const viewports = [
   { width: 960, height: 640 }, // the window's minimum size
   { width: 1280, height: 820 },
@@ -98,27 +85,20 @@ const report = new Map() // "kind what" -> { kind, by, what, where: Set }
 let failures = 0
 
 for (const viewport of viewports) {
-  for (const locale of locales) {
-    const m = messages[locale]
-    const userData = join(work, `${locale}-${viewport.width}`)
+  {
+    const userData = join(work, `en-${viewport.width}`)
     const app = await electron.launch({
-      args: ['.', '--no-sandbox', `--user-data-dir=${userData}`, `--lang=${locale}`],
+      args: ['.', '--no-sandbox', `--user-data-dir=${userData}`, '--lang=en'],
       env: { ...process.env, INPUTSPLIT_SIMULATED_BACKEND: '1', ELECTRON_DISABLE_GPU: '1' },
     })
     const page = await app.firstWindow()
     await page.setViewportSize(viewport)
     await page.waitForSelector('#app nav', { timeout: 20_000 })
-    await page.evaluate(
-      (language) => window.inputsplit.invoke('settings:update', { language }),
-      locale,
-    )
-    await page.reload()
-    await page.waitForSelector('#app nav')
     await page.waitForTimeout(800)
 
     const check = async (state) => {
       await page.waitForTimeout(450)
-      const where = `${locale} ${viewport.width}px ${state}`
+      const where = `${viewport.width}px ${state}`
       for (const problem of await page.evaluate(findOverflow)) {
         const key = `${problem.kind} ${problem.what}`
         const entry = report.get(key) ?? { ...problem, where: new Set() }
@@ -127,7 +107,7 @@ for (const viewport of viewports) {
         report.set(key, entry)
       }
       if (shotsDir) {
-        const dir = join(shotsDir, `${viewport.width}`, locale)
+        const dir = join(shotsDir, `${viewport.width}`)
         mkdirSync(dir, { recursive: true })
         await page.screenshot({ path: join(dir, `${state}.png`) })
       }
@@ -215,10 +195,6 @@ for (const viewport of viewports) {
 
       await page.keyboard.press('Control+5')
       await check('19-settings')
-      await page.getByRole('combobox').first().click()
-      await page.waitForTimeout(300)
-      await check('20-language-menu')
-      await page.keyboard.press('Escape')
       await page.keyboard.press('Control+6')
       await check('21-about')
       await button(exact(m.report.button)).click()
@@ -240,9 +216,9 @@ for (const viewport of viewports) {
       await check('24-player-two')
     } catch (error) {
       failures++
-      console.error(`${locale} ${viewport.width}px: walk failed: ${error.message.split('\n')[0]}`)
+      console.error(`${viewport.width}px: walk failed: ${error.message.split('\n')[0]}`)
       if (shotsDir)
-        await page.screenshot({ path: join(shotsDir, `failed-${locale}-${viewport.width}.png`) })
+        await page.screenshot({ path: join(shotsDir, `failed-${viewport.width}.png`) })
     }
     await app.close()
   }

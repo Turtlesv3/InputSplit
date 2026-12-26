@@ -356,6 +356,9 @@ bool HookD3d9(HWND window) {
 
 // Hooks every API the game has loaded and that is not hooked yet.
 void InstallMissing() {
+  // Called from the pipe worker (SetFrameStats/Tick) while the key-emulation thread may be
+  // installing XInput hooks, so it shares the hook-install lock.
+  std::lock_guard<std::recursive_mutex> installGuard(HookInstallMutex());
   if (!EnsureMinHook()) return;
   uint32_t hooked = g_hookedApis.load();
   uint32_t added = 0;

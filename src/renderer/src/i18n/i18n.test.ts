@@ -1,6 +1,5 @@
 import { baseCompile } from '@intlify/message-compiler'
 import { describe, expect, it } from 'vitest'
-import { LOCALES } from '@shared/locales'
 import { en } from './en'
 import { messages } from './index'
 
@@ -16,29 +15,18 @@ function flatten(tree: Tree, prefix = ''): Map<string, string> {
   return out
 }
 
-const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-const source = flatten(en as unknown as Tree)
-
-describe('translations', () => {
-  it('registers every locale', () => {
-    expect(Object.keys(messages).sort()).toEqual([...LOCALES].sort())
+describe('english messages', () => {
+  it('ships English only', () => {
+    expect(Object.keys(messages)).toEqual(['en'])
+    expect(messages.en).toBe(en)
   })
 
-  for (const locale of LOCALES) {
-    const target = flatten(messages[locale] as unknown as Tree)
-
-    it(`${locale}: has exactly the English keys`, () => {
-      expect([...target.keys()].sort()).toEqual([...source.keys()].sort())
-    })
-
-    it(`${locale}: keeps every placeholder and compiles`, () => {
-      for (const [key, text] of target) {
-        expect(placeholders(text), `${locale} ${key}`).toEqual(placeholders(source.get(key)!))
-        expect(text.trim(), `${locale} ${key} is empty`).not.toBe('')
-        const errors: string[] = []
-        baseCompile(text, { onError: (error) => errors.push(error.message) })
-        expect(errors, `${locale} ${key}`).toEqual([])
-      }
-    })
-  }
+  it('has no empty text and every message compiles', () => {
+    for (const [key, text] of flatten(en as unknown as Tree)) {
+      expect(text.trim(), key).not.toBe('')
+      const errors: string[] = []
+      baseCompile(text, { onError: (error) => errors.push(error.message) })
+      expect(errors, key).toEqual([])
+    }
+  })
 })

@@ -8,9 +8,11 @@
  */
 import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
+import { join } from 'node:path'
 
 const KEY = 'HKCU\\Software\\Microsoft\\GameBar'
 const VALUE = 'UseNexusForGameBarEnabled'
+const REG_EXE = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
 
 /** The registry value: a number, or null when it is not set (Windows then treats it as on). */
 export interface GameBarSetting {
@@ -20,7 +22,7 @@ export interface GameBarSetting {
 
 function reg(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('reg.exe', args, { windowsHide: true }, (error, stdout) =>
+    execFile(REG_EXE, args, { windowsHide: true }, (error, stdout) =>
       error ? reject(error) : resolve(stdout),
     )
   })

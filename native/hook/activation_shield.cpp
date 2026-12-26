@@ -10,10 +10,19 @@
 // delivered by SendMessage. It also presents background WM_INPUT from controllers as normal
 // input and runs Raw Input re-registration on the game's thread (rawinput_bridge.cpp).
 //
+// Click isolation: while the mouse is blocked, the game's top-level windows also get
+// WS_EX_NOACTIVATE (and lose it again when isolation stops). Refusing WM_MOUSEACTIVATE is
+// not enough on its own: Windows deactivates the current foreground window *before* it
+// sends WM_MOUSEACTIVATE to the clicked window, so a refusal leaves the desktop with no
+// foreground window at all (the game then stalls until another window is clicked). With
+// WS_EX_NOACTIVATE the shell never picks the game as a click-activation target, the other
+// app stays in front, and the game never notices the click.
+//
 // Origin: NoFocusLoss NewWndProc (list of swallowed messages). Improvements: all top-level
-// windows of the process are covered (NoFocusLoss handled only the largest one), windows
-// created later are picked up by a periodic re-scan, ANSI/Unicode windows are handled
-// separately, and the original procedure is restored when isolation stops.
+// windows of the process, hidden windows and message-only windows are covered (NoFocusLoss
+// handled only the largest one), windows created later are picked up by a periodic
+// re-scan, ANSI/Unicode windows are handled separately, and the original procedure is
+// restored when isolation stops.
 #include "modules.h"
 
 #include "hook_state.h"
@@ -22,30 +31,36 @@
 namespace inputsplit::hook {
 namespace {
 
-constexpr int kMaxWindows = 64;
+// Hidden and message-only windows share this table, so leave room for frameworks (CEF,
+// Electron, .NET) that create dozens of helper windows next to the visible game window.
+constexpr int kMaxWindows = 128;
 
 struct Entry {
   HWND hwnd = nullptr;
   WNDPROC original = nullptr;
   bool unicode = true;
-  bool inChain = false;  // our procedure is still part of the window's subclass chain
+  bool inChain = false;   // our procedure is still part of the window's subclass chain
+  bool topLevel = false;  // enumerated by EnumWindows (message-only windows cannot be clicked)
+  bool noActivate = false;  // we added WS_EX_NOACTIVATE and have to remove it again
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 Entry g_entries[kMaxWindows];
 
+// Both helpers require g_lock to be held (shared or exclusive).
+Entry* FindLocked(HWND hwnd) {
+  for (Entry& entry : g_entries) {
+    if (entry.hwnd == hwnd) return &entry;
+  }
+  return nullptr;
+}
+
 bool Lookup(HWND hwnd, Entry& out) {
   AcquireSRWLockShared(&g_lock);
-  bool found = false;
-  for (const Entry& entry : g_entries) {
-    if (entry.hwnd == hwnd) {
-      out = entry;
-      found = true;
-      break;
-    }
-  }
+  const Entry* found = FindLocked(hwnd);
+  if (found != nullptr) out = *found;
   ReleaseSRWLockShared(&g_lock);
-  return found;
+  return found != nullptr;
 }
 
 void Forget(HWND hwnd) {
@@ -54,6 +69,52 @@ void Forget(HWND hwnd) {
     if (entry.hwnd == hwnd) entry = Entry{};
   }
   ReleaseSRWLockExclusive(&g_lock);
+}
+
+// Adds or removes WS_EX_NOACTIVATE on `hwnd`. Returns true if the style changed.
+//
+// SetWindowLongPtr(GWL_EXSTYLE) may send WM_STYLECHANGING / WM_STYLECHANGED to the window
+// procedure, and ShieldProc takes g_lock, so g_lock must NOT be held across the call. The
+// only caller is the pipe worker thread (SyncShield), never the window thread itself.
+bool SetNoActivate(HWND hwnd, bool wanted) {
+  bool isTopLevel = false;
+  bool applied = false;
+  AcquireSRWLockShared(&g_lock);
+  Entry* entry = FindLocked(hwnd);
+  if (entry != nullptr) {
+    isTopLevel = entry->topLevel;
+    applied = entry->noActivate;
+  }
+  ReleaseSRWLockShared(&g_lock);
+  if (!isTopLevel || applied == wanted || !IsWindow(hwnd)) return false;
+
+  LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+  if (wanted) {
+    if ((style & WS_EX_NOACTIVATE) != 0) return false;  // the game refuses activation itself
+    SetLastError(0);
+    LONG_PTR previous = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
+    if (previous == 0 && GetLastError() != 0) {
+      Log(LogLevel::Warn, "Could not make a game window non-activating (error %lu)", GetLastError());
+      return false;
+    }
+  } else if ((style & WS_EX_NOACTIVATE) != 0) {
+    // Clear only the bit we added; keep any other style change the game made in the meantime.
+    SetLastError(0);
+    LONG_PTR previous = SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
+                                          style & ~static_cast<LONG_PTR>(WS_EX_NOACTIVATE));
+    if (previous == 0 && GetLastError() != 0) {
+      // Leave noActivate set: the next sync sees the bit is still there and tries again.
+      Log(LogLevel::Warn, "Could not restore click activation on a game window (error %lu)",
+          GetLastError());
+      return false;
+    }
+  }
+
+  AcquireSRWLockExclusive(&g_lock);
+  entry = FindLocked(hwnd);
+  if (entry != nullptr) entry->noActivate = wanted;
+  ReleaseSRWLockExclusive(&g_lock);
+  return true;
 }
 
 LRESULT CALLBACK ShieldProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -144,7 +205,7 @@ LRESULT CALLBACK ShieldProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   return callOriginal();
 }
 
-void Subclass(HWND hwnd) {
+void Subclass(HWND hwnd, bool topLevel) {
   bool unicode = IsWindowUnicode(hwnd) != FALSE;
   auto current = reinterpret_cast<WNDPROC>(unicode ? GetWindowLongPtrW(hwnd, GWLP_WNDPROC)
                                                    : GetWindowLongPtrA(hwnd, GWLP_WNDPROC));
@@ -155,6 +216,13 @@ void Subclass(HWND hwnd) {
   Entry* slot = nullptr;
   for (Entry& entry : g_entries) {
     if (entry.hwnd == hwnd) slot = &entry;
+  }
+  if (slot != nullptr && slot->inChain) {
+    // The game subclassed the window on top of us: messages still pass through ShieldProc
+    // on their way down the chain. Installing ShieldProc at the top again would overwrite
+    // `original` with a procedure that calls ShieldProc, making every message recurse.
+    ReleaseSRWLockExclusive(&g_lock);
+    return;
   }
   if (slot == nullptr) {
     for (Entry& entry : g_entries) {
@@ -170,6 +238,7 @@ void Subclass(HWND hwnd) {
     slot->original = current;
     slot->unicode = unicode;
     slot->inChain = true;
+    slot->topLevel = topLevel;
   }
   ReleaseSRWLockExclusive(&g_lock);
 
@@ -190,14 +259,46 @@ void Subclass(HWND hwnd) {
 struct EnumContext {
   DWORD pid;
   HWND game;
+  bool includeHidden;
+  bool topLevel;
 };
 
 BOOL CALLBACK SubclassCallback(HWND hwnd, LPARAM param) {
   auto* context = reinterpret_cast<EnumContext*>(param);
   DWORD pid = 0;
   GetWindowThreadProcessId(hwnd, &pid);
-  if (pid == context->pid && (hwnd == context->game || IsWindowVisible(hwnd))) Subclass(hwnd);
+  if (pid == context->pid &&
+      (context->includeHidden || hwnd == context->game || IsWindowVisible(hwnd))) {
+    Subclass(hwnd, context->topLevel);
+  }
   return TRUE;
+}
+
+// Applies (or removes) WS_EX_NOACTIVATE on every protected top-level window. Called after
+// every shield scan so windows created since the last scan are covered too.
+void SyncNoActivate(bool wanted) {
+  HWND targets[kMaxWindows];
+  int count = 0;
+  AcquireSRWLockShared(&g_lock);
+  for (const Entry& entry : g_entries) {
+    if (entry.hwnd != nullptr && entry.topLevel && count < kMaxWindows) {
+      targets[count++] = entry.hwnd;
+    }
+  }
+  ReleaseSRWLockShared(&g_lock);
+
+  int changed = 0;
+  for (int i = 0; i < count; ++i) {
+    if (SetNoActivate(targets[i], wanted)) ++changed;
+  }
+  if (changed > 0) {
+    if (wanted) {
+      Log(LogLevel::Info, "Click isolation: %d game window(s) are now non-activating", changed);
+    } else {
+      Log(LogLevel::Info, "Click isolation: restored click activation on %d game window(s)",
+          changed);
+    }
+  }
 }
 
 struct LargestContext {
@@ -227,33 +328,49 @@ BOOL CALLBACK LargestCallback(HWND hwnd, LPARAM param) {
 
 void SyncShield(bool wanted) {
   if (wanted) {
-    EnumContext context{GetCurrentProcessId(), GameWindow()};
+    EnumContext context{GetCurrentProcessId(), GameWindow(), true, true};
+    // Register the main game window first so a crowded table never crowds it out.
+    if (context.game != nullptr) Subclass(context.game, true);
     EnumWindows(&SubclassCallback, reinterpret_cast<LPARAM>(&context));
-    return;
-  }
-  // Restore original procedures where we are still at the top of the chain. If the game
-  // subclassed the window after us, we stay in the chain as a pure pass-through.
-  AcquireSRWLockExclusive(&g_lock);
-  for (Entry& entry : g_entries) {
-    if (entry.hwnd == nullptr || !entry.inChain) continue;
-    if (!IsWindow(entry.hwnd)) {
-      entry = Entry{};
-      continue;
+    // Message-only windows (children of HWND_MESSAGE) are not returned by EnumWindows;
+    // walk them with FindWindowEx. The cap prevents a busy system from looping forever.
+    context.topLevel = false;
+    HWND child = nullptr;
+    for (int i = 0; i < 4096; ++i) {
+      HWND next = FindWindowExW(HWND_MESSAGE, child, nullptr, nullptr);
+      if (next == nullptr || next == child) break;
+      child = next;
+      SubclassCallback(child, reinterpret_cast<LPARAM>(&context));
     }
-    auto current = reinterpret_cast<WNDPROC>(entry.unicode
-                                                 ? GetWindowLongPtrW(entry.hwnd, GWLP_WNDPROC)
-                                                 : GetWindowLongPtrA(entry.hwnd, GWLP_WNDPROC));
-    if (current == ShieldProc) {
-      if (entry.unicode) {
-        SetWindowLongPtrW(entry.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(entry.original));
-      } else {
-        SetWindowLongPtrA(entry.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(entry.original));
+  } else {
+    // Restore original procedures where we are still at the top of the chain. If the game
+    // subclassed the window after us, we stay in the chain as a pure pass-through.
+    AcquireSRWLockExclusive(&g_lock);
+    for (Entry& entry : g_entries) {
+      if (entry.hwnd == nullptr || !entry.inChain) continue;
+      if (!IsWindow(entry.hwnd)) {
+        entry = Entry{};
+        continue;
       }
-      // Keep `original` so a message already inside ShieldProc can still forward it.
-      entry.inChain = false;
+      auto current = reinterpret_cast<WNDPROC>(entry.unicode
+                                                   ? GetWindowLongPtrW(entry.hwnd, GWLP_WNDPROC)
+                                                   : GetWindowLongPtrA(entry.hwnd, GWLP_WNDPROC));
+      if (current == ShieldProc) {
+        if (entry.unicode) {
+          SetWindowLongPtrW(entry.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(entry.original));
+        } else {
+          SetWindowLongPtrA(entry.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(entry.original));
+        }
+        // Keep `original` so a message already inside ShieldProc can still forward it.
+        entry.inChain = false;
+      }
     }
+    ReleaseSRWLockExclusive(&g_lock);
   }
-  ReleaseSRWLockExclusive(&g_lock);
+  // Click isolation goes with the mouse block: a click on the game must not deactivate the
+  // foreground window, and the game's windows must become click-activatable again as soon
+  // as isolation stops (or the mouse block is switched off).
+  SyncNoActivate(wanted && IsActive(proto::kFeatureBlockMouse));
 }
 
 uint32_t ShieldWindowCount() {
@@ -277,11 +394,11 @@ void WakeGame(HWND game) {
   // game is told once that it is active again. This is a single set of posted messages,
   // not a loop (ProtoInput's FocusMessageLoop re-sends them every 5 ms).
   if (game == nullptr) return;
-  // GetForegroundWindow is spoofed inside this process; GetGUIThreadInfo is not hooked and
-  // tells the truth about the real foreground window.
+  // GetForegroundWindow and GetGUIThreadInfo are spoofed inside this process; ask the real
+  // GetGUIThreadInfo so a game that is genuinely in front is not woken a second time.
   GUITHREADINFO info{};
   info.cbSize = sizeof(info);
-  if (GetGUIThreadInfo(0, &info) && IsOwnWindow(info.hwndActive)) return;  // already in front
+  if (RealGetGUIThreadInfo(0, &info) && IsOwnWindow(info.hwndActive)) return;  // already in front
   PostMessageW(game, WM_ACTIVATEAPP, TRUE, 0);
   PostMessageW(game, WM_ACTIVATE, WA_ACTIVE, 0);
   PostMessageW(game, WM_SETFOCUS, 0, 0);

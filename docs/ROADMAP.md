@@ -30,7 +30,7 @@ must still be measured on Windows.**
 ## Phase 2 — Electron foundation ✅
 
 - ✅ electron-vite + Vue 3 + TypeScript (strict) + Tailwind CSS 4
-- ✅ ESLint + Prettier, Vitest (52 unit tests)
+- ✅ ESLint + Prettier, Vitest unit tests (shared, main, preload, renderer, release manifests)
 - ✅ Typed IPC contract with Zod validation and sender checks
 - ✅ Settings and profiles persistence (atomic JSON writes, schema validation)
 - ✅ Helper supervision (handshake, ping watchdog, restart with back-off)
@@ -65,13 +65,16 @@ to test), and checking the 🔧 items on real Windows (Phase 5).
   *Limited support* for now
 - ⏳ GameInput background hook per GameInput version (needs a GameInput game to test on Windows)
 - 🔧 Launch mode: start a game from a profile with `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`
-- 🔧 Controller shortcut (LB + RB + View held 2 s) and rumble feedback
-- 🔧 FPS and input-latency overlay on the game's screen (LB + RB + Menu held 1 s)
+- 🔧 Controller shortcut (hold LB + RB, tap View) and rumble feedback
+- 🔧 FPS and input-latency overlay on the game's screen (hold LB + RB, tap Menu)
 - 🔧 Start with Windows, Windows notifications, profiles in the tray
-- 🔧 Update check and one-click install from GitHub Releases (SHA-256 verified)
+- 🔧 Update check, background download and install on restart from GitHub Releases (SHA-256 verified)
 - 🔧 Onboarding checks the controller and picks the TV
 - 🔧 Built-in compatibility list and local per-game history
 - 🔧 Two players: two games at once, each locked to its own controller (needs Windows testing)
+- 🔧 Native WPF desktop shell (`desktop/`): Core model, stores, sessions, seats and helper
+  client with 32 console tests, a smoke harness, app services on `SeatCoordinator` and
+  dashboard Player 1 / Player 2 seat tabs
 - 🔧 Profiles from the Steam, Epic Games and GOG Galaxy libraries; play time per profile
 - 🔧 Backup (export/import of profiles, settings and play time); "Report a problem"
 
@@ -90,7 +93,7 @@ to test), and checking the 🔧 items on real Windows (Phase 5).
 - ✅ README, architecture docs, third-party notices, generated license bundle
 - 🔧 GitHub Actions: lint/typecheck/tests/build on Linux, MinGW compile check, MSVC +
   installer on Windows, GitHub release with a new version tag on every push to main
-- ✅ Release notes for 0.1.0 preview (`docs/RELEASE_NOTES.md`)
+- ✅ Release notes for the 0.1.x line (`docs/RELEASE_NOTES.md`)
 - ⏳ Code signing (strongly recommended: injection tools trigger antivirus heuristics)
 - ⏳ Installation guide with real screenshots
 

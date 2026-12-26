@@ -26,8 +26,10 @@ std::optional<AudioEndpoint> FindDisplayAudio(const std::wstring& displayId);
 // The device the app was set to, "" when it follows the Windows default. nullopt on failure.
 std::optional<std::wstring> GetAppAudioDevice(DWORD pid);
 // `deviceInterface` is what GetAppAudioDevice returned or EndpointInterfacePath(id);
-// "" makes the app follow the Windows default again.
-bool SetAppAudioDevice(DWORD pid, const std::wstring& deviceInterface);
+// "" makes the app follow the Windows default again. Both render roles are written even if
+// the first fails; `anyChanged` (optional) is set when at least one role was written, so the
+// caller knows a partial redirect still has to be undone.
+bool SetAppAudioDevice(DWORD pid, const std::wstring& deviceInterface, bool* anyChanged = nullptr);
 std::wstring EndpointInterfacePath(const std::wstring& endpointId);
 
 }  // namespace inputsplit::helper

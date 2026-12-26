@@ -102,14 +102,13 @@ BOOL WINAPI DetourRegisterRawInputDevices(PCRAWINPUTDEVICE devices, UINT count, 
 // Records controller registrations that existed before our hook was installed.
 void SeedFromWindows() {
   UINT count = 0;
-  if (GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE)) != 0 || count == 0) {
-    return;
-  }
-  RAWINPUTDEVICE devices[32];
+  // With a null list the first call fails with ERROR_INSUFFICIENT_BUFFER and sets the count.
+  if (GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE)) || count == 0) return;
   if (count > 32) count = 32;
-  UINT got = GetRegisteredRawInputDevices(devices, &count, sizeof(RAWINPUTDEVICE));
-  if (got == static_cast<UINT>(-1)) return;
-  for (UINT i = 0; i < got; ++i) {
+  RAWINPUTDEVICE devices[32];
+  // BOOL return: the count of devices read is passed back in `count`, not returned.
+  if (!GetRegisteredRawInputDevices(devices, &count, sizeof(RAWINPUTDEVICE))) return;
+  for (UINT i = 0; i < count; ++i) {
     if (IsControllerRegistration(devices[i])) Remember(devices[i]);
   }
 }

@@ -62,7 +62,9 @@ export class NoticeWindows {
     window.webContents.once('did-finish-load', () => {
       if (!window.isDestroyed()) window.showInactive()
     })
-    void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(text, tone))}`)
+    void window
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(text, tone))}`)
+      .catch(() => {})
     this.current = window
     this.timer = setTimeout(() => this.close(), SHOW_MS)
   }

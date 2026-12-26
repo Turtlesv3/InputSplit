@@ -43,7 +43,7 @@ export class AppTray {
     this.refresh()
   }
 
-  /** Rebuilds the menu, e.g. after the language changed. */
+  /** Rebuilds the menu after profiles changed. */
   refresh(): void {
     this.update(this.views, this.canPlay)
   }

@@ -6,6 +6,14 @@ import UiButton from './ui/UiButton.vue'
 
 const backend = useBackendStore()
 const state = computed(() => backend.state)
+
+async function retry(): Promise<void> {
+  try {
+    await backend.restart()
+  } catch {
+    // The backend state event reports what happened.
+  }
+}
 const problem = computed(() => {
   const s = state.value
   if (!s || s.status === 'ready' || s.status === 'starting') return null
@@ -45,7 +53,7 @@ const problem = computed(() => {
       size="sm"
       :icon="RefreshCw"
       :loading="backend.restarting"
-      @click="backend.restart()"
+      @click="retry"
     >
       {{ $t('backend.restart') }}
     </UiButton>

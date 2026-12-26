@@ -4,17 +4,25 @@ import { useI18n } from 'vue-i18n'
 import { KEY_BINDINGS, type KeyBinding } from '@shared/defaults'
 import type { GamepadTuning } from '@shared/domain'
 import { keyName } from '@shared/key-names'
+import { errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useSettingsStore } from '../stores/settings'
+import { useUiStore } from '../stores/ui'
 import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
 
 const store = useSettingsStore()
+const ui = useUiStore()
 const { t } = useI18n()
 
 const keys = computed(() => store.settings.gamepadTuning.keys)
 
 function save(next: GamepadTuning['keys']): void {
-  void store.update({ gamepadTuning: { ...store.settings.gamepadTuning, keys: next } })
+  void store
+    .update({ gamepadTuning: { ...store.settings.gamepadTuning, keys: next } })
+    .catch((e: unknown) => {
+      ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+    })
 }
 
 const LABELS: Partial<Record<KeyBinding, string>> = {
@@ -49,6 +57,11 @@ function onKey(event: KeyboardEvent): void {
   if (!binding || event.keyCode === 229) return // 229: the IME is composing
   event.preventDefault()
   event.stopPropagation()
+  if (event.key === 'Escape' || event.keyCode === 27) {
+    // Escape cancels the capture instead of binding itself.
+    stopCapture()
+    return
+  }
   stopCapture()
   // Chromium's keyCode on Windows is the virtual-key code.
   if (event.keyCode > 0 && event.keyCode < 255) save({ ...keys.value, [binding]: event.keyCode })
@@ -137,7 +150,7 @@ const PRESET: GamepadTuning['keys'] = {
             v-if="keys[binding] && capturing !== binding"
             type="button"
             class="h-8.5 shrink-0 px-1 text-[13px] text-text-faint hover:text-text"
-            :aria-label="$t('controllers.keys.clear')"
+            :aria-label="$t('controllers.keys.clearBinding', { name: label(binding) })"
             @click="clearKey(binding)"
           >
             ×

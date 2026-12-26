@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { PlaytimeSchema, type Playtime } from '@shared/domain'
 import { Emitter } from '../util/emitter'
+import { Mutex } from '../util/mutex'
 import { JsonFileStore } from './json-store'
 
 const FileSchema = z.object({ version: z.literal(1), games: PlaytimeSchema })
@@ -16,6 +17,7 @@ const MAX_GAMES = 1000
 
 export class PlaytimeService {
   private games: Playtime = {}
+  private readonly queue = new Mutex()
   private readonly store: JsonFileStore<typeof FileSchema>
   readonly changes = new Emitter<Playtime>()
 
@@ -37,15 +39,17 @@ export class PlaytimeService {
 
   async record(exeName: string, durationMs: number): Promise<void> {
     if (!(durationMs >= MIN_SESSION_MS)) return
-    const key = exeName.toLowerCase()
-    const previous = this.games[key]
-    await this.persist({
-      ...this.games,
-      [key]: {
-        totalMs: (previous?.totalMs ?? 0) + Math.round(durationMs),
-        sessions: (previous?.sessions ?? 0) + 1,
-        lastPlayedAt: this.now().toISOString(),
-      },
+    await this.queue.run(async () => {
+      const key = exeName.toLowerCase()
+      const previous = this.games[key]
+      await this.persist({
+        ...this.games,
+        [key]: {
+          totalMs: (previous?.totalMs ?? 0) + Math.round(durationMs),
+          sessions: (previous?.sessions ?? 0) + 1,
+          lastPlayedAt: this.now().toISOString(),
+        },
+      })
     })
   }
 
@@ -54,21 +58,23 @@ export class PlaytimeService {
    * backup twice (or into the PC it came from) never counts anything twice.
    */
   async merge(incoming: Playtime): Promise<void> {
-    const games = { ...this.games }
-    for (const [exe, record] of Object.entries(incoming)) {
-      const key = exe.toLowerCase()
-      const current = games[key]
-      if (current === undefined || record.totalMs > current.totalMs) {
-        games[key] = {
-          ...record,
-          lastPlayedAt:
-            current && current.lastPlayedAt > record.lastPlayedAt
-              ? current.lastPlayedAt
-              : record.lastPlayedAt,
+    await this.queue.run(async () => {
+      const games = { ...this.games }
+      for (const [exe, record] of Object.entries(incoming)) {
+        const key = exe.toLowerCase()
+        const current = games[key]
+        if (current === undefined || record.totalMs > current.totalMs) {
+          games[key] = {
+            ...record,
+            lastPlayedAt:
+              current && current.lastPlayedAt > record.lastPlayedAt
+                ? current.lastPlayedAt
+                : record.lastPlayedAt,
+          }
         }
       }
-    }
-    await this.persist(games)
+      await this.persist(games)
+    })
   }
 
   private async persist(next: Playtime): Promise<void> {

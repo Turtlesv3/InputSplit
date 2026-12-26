@@ -18,6 +18,7 @@ const Signature kModuleSignatures[] = {
     {L"easyanticheat", "Easy Anti-Cheat"},
     {L"beclient", "BattlEye"},
     {L"battleye", "BattlEye"},
+    {L"bedaisy", "BattlEye"},
     {L"xigncode", "XIGNCODE3"},
     {L"x3.xem", "XIGNCODE3"},
     {L"npggnt", "nProtect GameGuard"},
@@ -26,7 +27,13 @@ const Signature kModuleSignatures[] = {
     {L"faceit", "FACEIT"},
     {L"mhyprot", "mhyprot"},
     {L"tersafe", "Tencent Anti-Cheat"},
+    {L"ace-base", "Tencent ACE"},
+    {L"ace-guard", "Tencent ACE"},
+    {L"anticheatexpert", "Tencent ACE"},
     {L"pnkbstr", "PunkBuster"},
+    {L"vgc", "Riot Vanguard"},
+    {L"vgk", "Riot Vanguard"},
+    {L"vanguard", "Riot Vanguard"},
 };
 
 // Files or folders shipped next to a protected game. Exact (case-insensitive) names.
@@ -42,12 +49,45 @@ const Signature kFolderSignatures[] = {
     {L"gameguard", "nProtect GameGuard"},
     {L"xigncode", "XIGNCODE3"},
     {L"anticheatexpert", "Tencent ACE"},
+    {L"ace-base", "Tencent ACE"},
+    {L"ace-base.dll", "Tencent ACE"},
+    {L"ace-guard", "Tencent ACE"},
+    {L"ace-guard client.exe", "Tencent ACE"},
     {L"mhyprot2.sys", "mhyprot"},
     {L"mhyprot3.sys", "mhyprot"},
     {L"equ8", "EQU8"},
     {L"pnkbstra.exe", "PunkBuster"},
     {L"pbsvc.exe", "PunkBuster"},
     {L"vanguard", "Riot Vanguard"},
+    {L"riot vanguard", "Riot Vanguard"},
+    {L"vgc.exe", "Riot Vanguard"},
+    {L"vgk.sys", "Riot Vanguard"},
+    {L"faceit", "FACEIT"},
+    {L"faceitclient", "FACEIT"},
+    {L"faceitanticheat", "FACEIT"},
+    {L"faceitclient.exe", "FACEIT"},
+    {L"faceitanticheat.exe", "FACEIT"},
+};
+
+// Running kernel drivers / services installed by anti-cheat software. Matched as a prefix
+// of the lower-case service name.
+const Signature kServiceSignatures[] = {
+    {L"vgk", "Riot Vanguard"},
+    {L"vgc", "Riot Vanguard"},
+    {L"easyanticheat", "Easy Anti-Cheat"},
+    {L"bedaisy", "BattlEye"},
+    {L"beservice", "BattlEye"},
+    {L"battleye", "BattlEye"},
+    {L"mhyprot", "mhyprot"},
+    {L"xigncode", "XIGNCODE3"},
+    {L"gameguard", "nProtect GameGuard"},
+    {L"npgg", "nProtect GameGuard"},
+    {L"pnkbstr", "PunkBuster"},
+    {L"equ8", "EQU8"},
+    {L"faceit", "FACEIT"},
+    {L"ace-base", "Tencent ACE"},
+    {L"ace-guard", "Tencent ACE"},
+    {L"anticheatexpert", "Tencent ACE"},
 };
 
 // Folders that are shared by many games (library roots). Anti-cheat files found there do
@@ -110,6 +150,44 @@ std::wstring WindowsDirectory() {
   return ToLower(std::wstring(buffer, length));
 }
 
+// A running anti-cheat driver is not proof that *this* game is protected: Riot Vanguard's
+// vgk service stays active on every PC with Valorant installed. Treat the service as a
+// blocker only when the executable path or a loaded module ties the game to that product.
+bool ServiceTiedToTarget(const std::string& product, const std::wstring& exePathLower,
+                         const std::wstring& exeNameLower,
+                         const std::vector<std::wstring>& modules) {
+  std::wstring haystack = exePathLower + L"\\" + exeNameLower;
+  for (const std::wstring& module : modules) {
+    haystack += L"|";
+    haystack += module;
+  }
+  auto has = [&](const wchar_t* hint) { return haystack.find(hint) != std::wstring::npos; };
+  if (product == "Riot Vanguard") {
+    return has(L"riot games") || has(L"valorant") || has(L"league of legends") ||
+           has(L"riotclient") || has(L"vanguard") || has(L"vgc") || has(L"vgk");
+  }
+  if (product == "Easy Anti-Cheat") {
+    return has(L"easyanticheat") || has(L"easy anti-cheat") || has(L"start_protected_game");
+  }
+  if (product == "BattlEye") {
+    return has(L"battleye") || has(L"beclient") || has(L"bedaisy") || has(L"beservice");
+  }
+  if (product == "Tencent ACE") {
+    return has(L"ace-base") || has(L"ace-guard") || has(L"anticheatexpert") || has(L"tencent");
+  }
+  if (product == "nProtect GameGuard") return has(L"gameguard") || has(L"npgg");
+  if (product == "XIGNCODE3") return has(L"xigncode") || has(L"x3.xem");
+  if (product == "mhyprot") {
+    return has(L"mhyprot") || has(L"genshin") || has(L"hoyoverse") || has(L"mihoyo");
+  }
+  if (product == "PunkBuster") {
+    return has(L"punkbuster") || has(L"pnkbstr") || has(L"pbsvc");
+  }
+  if (product == "EQU8") return has(L"equ8");
+  if (product == "FACEIT") return has(L"faceit");
+  return false;
+}
+
 }  // namespace
 
 std::optional<std::string> FindAntiCheatInModules(const std::vector<std::wstring>& modules) {
@@ -132,6 +210,43 @@ std::optional<std::string> FindAntiCheatInFolders(const std::wstring& exePath) {
     folder = DirectoryOf(folder);
   }
   return std::nullopt;
+}
+
+std::optional<std::string> FindAntiCheatInServices() {
+  SC_HANDLE manager = OpenSCManagerW(
+      nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE);
+  if (manager == nullptr) return std::nullopt;  // no access: never invent a detection
+
+  std::vector<BYTE> buffer(64 * 1024);
+  DWORD resumeHandle = 0;
+  std::optional<std::string> hit;
+  for (;;) {
+    DWORD bytesNeeded = 0;
+    DWORD returned = 0;
+    BOOL ok = EnumServicesStatusExW(
+        manager, SC_ENUM_PROCESS_INFO, SERVICE_DRIVER, SERVICE_ACTIVE, buffer.data(),
+        static_cast<DWORD>(buffer.size()), &bytesNeeded, &returned, &resumeHandle, nullptr);
+    DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+    if (!ok && error != ERROR_MORE_DATA) break;  // SCM denied or failed: fail gracefully
+
+    const auto* services = reinterpret_cast<const ENUM_SERVICE_STATUS_PROCESSW*>(buffer.data());
+    for (DWORD i = 0; i < returned && !hit; ++i) {
+      if (services[i].ServiceStatusProcess.dwCurrentState != SERVICE_RUNNING) continue;
+      const wchar_t* serviceName = services[i].lpServiceName;
+      std::wstring name = ToLower(serviceName != nullptr ? serviceName : L"");
+      for (const Signature& signature : kServiceSignatures) {
+        if (name.rfind(signature.pattern, 0) == 0) {
+          hit = signature.product;
+          break;
+        }
+      }
+    }
+    if (hit || ok) break;
+    if (bytesNeeded <= buffer.size()) break;
+    buffer.resize(bytesNeeded);
+  }
+  CloseServiceHandle(manager);
+  return hit;
 }
 
 TargetVerdict CheckTarget(unsigned long pid, const std::wstring& hookDllPath,
@@ -184,6 +299,20 @@ TargetVerdict CheckTarget(unsigned long pid, const std::wstring& hookDllPath,
   verdict.antiCheat = FindAntiCheatInModules(process.modules);
   if (!verdict.antiCheat && !process.exePath.empty()) {
     verdict.antiCheat = FindAntiCheatInFolders(process.exePath);
+  }
+  if (!verdict.antiCheat) {
+    if (auto product = FindAntiCheatInServices()) {
+      const std::wstring exePathLower = ToLower(process.exePath);
+      const std::wstring exeNameLower = ToLower(process.exeName);
+      if (ServiceTiedToTarget(*product, exePathLower, exeNameLower, process.modules)) {
+        verdict.antiCheat = product;
+      } else {
+        // Always-on drivers (Vanguard) must not refuse every unrelated game on the PC.
+        warn("antiCheatService",
+             *product + " is running on this PC. If this game uses it, InputSplit cannot "
+                         "isolate it safely.");
+      }
+    }
   }
   if (verdict.antiCheat && allowAntiCheat) {
     warn("antiCheat", "Protected by " + *verdict.antiCheat +

@@ -6,11 +6,12 @@
  * this process dies and the fail-safe chain takes over (docs/ARCHITECTURE.md §3).
  */
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, dialog, nativeTheme, net, type BrowserWindow } from 'electron'
 import { controllerAlerts, type ControllerAlert } from '@shared/controller-alerts'
 import type { Controller, IsolationView } from '@shared/domain'
-import { resolveLocale } from '@shared/locales'
 import { isDefaultTuning, toHelperTuning } from '@shared/tuning'
 import { isSessionLive } from '@shared/support'
 import { HelperClient } from './native/helper-client'
@@ -19,6 +20,7 @@ import type { NativeBackend } from './native/backend'
 import { createBroadcaster, registerIpc } from './ipc/register'
 import { hardenApp } from './ipc/security'
 import { helperExecutablePath } from './paths'
+import { ShutdownGuard } from './shutdown-guard'
 import { AutomationService } from './services/automation-service'
 import { CompatHistoryService } from './services/compat-history-service'
 import { DeviceService } from './services/device-service'
@@ -48,7 +50,7 @@ const startedAtLogin = process.argv.includes('--hidden')
 let mainWindow: BrowserWindow | null = null
 let tray: AppTray | null = null
 let quitting = false
-let shutdownDone = false
+const shutdown = new ShutdownGuard()
 let trayHintShown = false
 /** Windows is logging off or shutting down: no update is started then. */
 let sessionEnding = false
@@ -60,7 +62,13 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setAppUserModelId('io.github.narkotrxll.inputsplit')
   app.on('second-instance', () => showWindow(mainWindow))
-  void app.whenReady().then(main)
+  void app
+    .whenReady()
+    .then(main)
+    .catch((error: unknown) => {
+      dialog.showErrorBox('InputSplit could not start', String(error))
+      app.quit()
+    })
 }
 
 /**
@@ -71,6 +79,18 @@ function startPendingUpdate(updates: UpdateService, logger: Logger): void {
   const pending =
     installOnExit ?? (sessionEnding ? null : { path: updates.readyInstaller(), relaunch: false })
   if (!pending?.path) return
+  // The installer sat in %TEMP% since it was downloaded: confirm it is still the verified file.
+  const expected = updates.readyInstallerDigest()
+  try {
+    const actual = createHash('sha256').update(readFileSync(pending.path)).digest('hex')
+    if (expected === null || actual !== expected) {
+      logger.error('The downloaded update no longer matches its verified checksum; not installing')
+      return
+    }
+  } catch (error) {
+    logger.error(`Could not verify the downloaded update: ${String(error)}`)
+    return
+  }
   const args = ['/S', '--updated', ...(pending.relaunch ? ['--force-run'] : [])]
   try {
     const child = spawn(pending.path, args, { detached: true, stdio: 'ignore' })
@@ -96,8 +116,7 @@ async function main(): Promise<void> {
   const playtime = new PlaytimeService(join(userData, 'playtime.json'), (w) => logger.warn(w))
   await Promise.all([settings.load(), profiles.load(), compat.load(), playtime.load()])
   logger.setVerbose(settings.get().verboseLogging)
-  const texts = () =>
-    mainTexts(resolveLocale(settings.get().language, app.getPreferredSystemLanguages()))
+  const texts = () => mainTexts()
 
   const backend: NativeBackend = useSimulatedBackend
     ? new SimulatedBackend()
@@ -212,7 +231,7 @@ async function main(): Promise<void> {
       .catch((error: unknown) => logger.warn(`Pad bridge: ${String(error)}`))
   }
 
-  // Controller shortcut (LB + RB + View held): start or stop from the couch.
+  // Controller shortcut (hold LB + RB, tap View): start or stop from the couch.
   const setGamepadHotkey = (enabled: boolean) => {
     if (backend.getState().status !== 'ready') return
     void backend
@@ -240,7 +259,7 @@ async function main(): Promise<void> {
       })
   })
 
-  // Overlay shortcut (LB + RB + Menu held): FPS and input latency on the game's screen.
+  // Overlay shortcut (hold LB + RB, tap Menu): FPS and input latency on the game's screen.
   const setOverlayHotkey = (enabled: boolean) => {
     if (backend.getState().status !== 'ready') return
     void backend
@@ -462,8 +481,9 @@ async function main(): Promise<void> {
 
   app.on('before-quit', (event) => {
     quitting = true
-    if (shutdownDone) return
+    if (shutdown.isDone()) return
     event.preventDefault()
+    if (!shutdown.begin()) return
     void (async () => {
       try {
         automation.stopWatching()
@@ -477,7 +497,7 @@ async function main(): Promise<void> {
       } catch (error) {
         logger.error(`Shutdown problem: ${String(error)}`)
       } finally {
-        shutdownDone = true
+        shutdown.finish()
         startPendingUpdate(updates, logger)
         logger.info('InputSplit stopped')
         logger.close()

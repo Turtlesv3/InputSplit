@@ -837,7 +837,7 @@ kbd {
 .tile:hover::before {
   opacity: 1;
 }
-.tile h4 {
+.tile h3 {
   margin: 16px 0 6px;
   font-size: 17px;
 }
@@ -877,7 +877,7 @@ kbd {
   color: transparent;
   -webkit-text-stroke: 1px rgba(255, 255, 255, 0.12);
 }
-.steps h4 {
+.steps h3 {
   margin: 16px 0 6px;
   font-size: 18px;
 }

@@ -17,6 +17,14 @@ import {
 } from './library-sources'
 
 /** Reads the Steam folder and the GOG entries from the registry in one go, as UTF-8 JSON. */
+const POWERSHELL_EXE = join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe',
+)
+
 const REGISTRY_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -37,7 +45,7 @@ interface RegistryInfo {
 function readRegistry(): Promise<RegistryInfo> {
   return new Promise((resolve) => {
     execFile(
-      'powershell.exe',
+      POWERSHELL_EXE,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', REGISTRY_SCRIPT],
       { windowsHide: true, timeout: 20_000, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout) => {

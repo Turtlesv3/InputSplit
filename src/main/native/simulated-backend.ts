@@ -119,6 +119,7 @@ export class SimulatedBackend implements NativeBackend {
       battery: null,
       vendorId: 0x28de,
       productId: 0x11ff,
+      touchpad: true,
     },
     { slot: 2, connected: false, kind: 'unknown', wireless: null, battery: null },
     { slot: 3, connected: false, kind: 'unknown', wireless: null, battery: null },
@@ -351,6 +352,28 @@ export class SimulatedBackend implements NativeBackend {
       }
       packet += 1
       const phase = Math.floor(t) % PRESS_CYCLE.length
+      const touchpad =
+        slot === 1
+          ? {
+              click: Math.floor(t / 2) % 3 === 0,
+              width: 1920,
+              height: 1070,
+              contacts: [
+                {
+                  id: 0,
+                  active: true,
+                  x: Math.round(960 + 760 * Math.cos(t * 1.1)),
+                  y: Math.round(535 + 420 * Math.sin(t * 0.8)),
+                },
+                {
+                  id: 1,
+                  active: Math.sin(t * 0.6) > -0.2,
+                  x: Math.round(960 - 640 * Math.cos(t * 0.9)),
+                  y: Math.round(535 - 340 * Math.sin(t * 1.3)),
+                },
+              ],
+            }
+          : undefined
       this.events.emit({
         name: 'controllerState',
         data: {
@@ -365,6 +388,7 @@ export class SimulatedBackend implements NativeBackend {
           thumbLY: Math.round(26000 * Math.sin(t * 1.7)),
           thumbRX: Math.round(18000 * Math.sin(t * 0.9)),
           thumbRY: Math.round(18000 * Math.cos(t * 1.3)),
+          ...(touchpad === undefined ? {} : { touchpad }),
         },
       })
     }, 1000 / 30)

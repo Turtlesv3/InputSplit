@@ -124,6 +124,8 @@ export class AutomationService {
   private readonly firstSeen = new Map<number, number>()
   private timer: NodeJS.Timeout | null = null
   private ticking = false
+  /** One start (play, shortcut or automatic) is being prepared or awaited. */
+  private busy = false
   private run = 0
   private readonly launch: (exePath: string) => Promise<void>
   private readonly now: () => number
@@ -134,7 +136,15 @@ export class AutomationService {
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     options.seats.changes.on(({ view }) => {
-      if (view.target !== null && view.phase !== 'idle') this.handledPids.add(view.target.pid)
+      if (
+        view.target !== null &&
+        (view.phase === 'running' ||
+          view.phase === 'stopping' ||
+          view.phase === 'ended' ||
+          view.phase === 'idle')
+      ) {
+        if (view.phase !== 'idle') this.handledPids.add(view.target.pid)
+      }
     })
   }
 
@@ -157,6 +167,8 @@ export class AutomationService {
    * A failure is also kept in the state, for callers that cannot show it (the tray).
    */
   async play(profileId: string, launch: boolean): Promise<void> {
+    if (this.busy) throw new AppException('alreadyRunning', 'Another profile is being started.')
+    this.busy = true
     if (this.state.error !== null) this.setState({ ...this.state, error: null })
     try {
       await this.playProfile(profileId, launch)
@@ -171,6 +183,8 @@ export class AutomationService {
         })
       }
       throw error
+    } finally {
+      this.busy = false
     }
   }
 
@@ -276,40 +290,58 @@ export class AutomationService {
       this.cancel()
       return 'stopped'
     }
-    const busy = seats.all().some((v) => v.phase === 'checking' || v.phase === 'starting')
-    if (backend.getState().status !== 'ready' || busy) return 'nothing'
+    if (this.busy) return 'nothing'
+    const starting = seats.all().some((v) => v.phase === 'checking' || v.phase === 'starting')
+    if (backend.getState().status !== 'ready' || starting) return 'nothing'
     const seat = seats.freeSeat()
     if (seat === null) return 'nothing'
-    // Next to another player, a profile for "any controller" takes the pressing controller.
-    const otherTaken = seats.all().some(isSeatTaken)
-    const slotFor = (profile: Profile) =>
-      profile.controllerSlot === null && otherTaken ? slot : profile.controllerSlot
-    const windows = await this.listWindows()
-    const taken = new Set(
-      seats
-        .all()
-        .filter(isSeatTaken)
-        .map((v) => v.target?.pid),
-    )
-    const candidates = profiles
-      .recent()
-      // The pressing player's own profiles first.
-      .sort((a, b) => Number(b.controllerSlot === slot) - Number(a.controllerSlot === slot))
-    for (const profile of candidates) {
-      const window = bestWindow(windows, profile.exeName)
-      if (window === null || taken.has(window.pid)) continue
-      await this.startFor(profile, window, slotFor(profile))
-      return seats.get(seat).phase === 'failed' ? 'failed' : 'started'
-    }
-    // No profile matches: repeat the last manual setup if that game is still open.
-    const last = seats.lastStart()
-    if (last !== null && !taken.has(last.target.pid)) {
-      if (windows.some((w) => w.pid === last.target.pid)) {
-        await seats.start({ ...last, seat })
+    this.busy = true
+    try {
+      // Next to another player, a profile for "any controller" takes the pressing controller.
+      const otherTaken = seats.all().some(isSeatTaken)
+      const slotFor = (profile: Profile) =>
+        profile.controllerSlot === null && otherTaken ? slot : profile.controllerSlot
+      const windows = await this.listWindows()
+      const taken = new Set(
+        seats
+          .all()
+          .filter(isSeatTaken)
+          .map((v) => v.target?.pid),
+      )
+      const candidates = profiles
+        .recent()
+        // The pressing player's own profiles first.
+        .sort((a, b) => Number(b.controllerSlot === slot) - Number(a.controllerSlot === slot))
+      for (const profile of candidates) {
+        const window = bestWindow(windows, profile.exeName)
+        if (window === null || taken.has(window.pid)) continue
+        try {
+          await this.startFor(profile, window, slotFor(profile))
+        } catch (error) {
+          this.options.logger.warn(`Controller shortcut could not start the game: ${String(error)}`)
+          return 'failed'
+        }
         return seats.get(seat).phase === 'failed' ? 'failed' : 'started'
       }
+      // No profile matches: repeat the last manual setup if that game is still open.
+      const last = seats.lastStart()
+      if (last !== null && !taken.has(last.target.pid)) {
+        if (windows.some((w) => w.pid === last.target.pid)) {
+          try {
+            await seats.start({ ...last, seat })
+          } catch (error) {
+            this.options.logger.warn(
+              `Controller shortcut could not repeat the last setup: ${String(error)}`,
+            )
+            return 'failed'
+          }
+          return seats.get(seat).phase === 'failed' ? 'failed' : 'started'
+        }
+      }
+      return 'nothing'
+    } finally {
+      this.busy = false
     }
-    return 'nothing'
   }
 
   /** The seat the shortcut on `slot` stops: that player's game, or the only one running. */
@@ -333,7 +365,7 @@ export class AutomationService {
   /** One pass of the automatic start (runs every few seconds while watching). */
   async checkAutomaticStart(): Promise<void> {
     const { seats, profiles, backend, logger } = this.options
-    if (this.ticking) return
+    if (this.ticking || this.busy) return
     const automatic = profiles.list().filter((p) => p.autoStart)
     if (automatic.length === 0) {
       this.firstSeen.clear()
@@ -355,14 +387,22 @@ export class AutomationService {
       for (const pid of [...this.handledPids]) if (!alive.has(pid)) this.handledPids.delete(pid)
       for (const pid of [...this.firstSeen.keys()]) if (!alive.has(pid)) this.firstSeen.delete(pid)
 
+      // A window that was already handled must not hide a new process of the same game.
+      const fresh = windows.filter((w) => !this.handledPids.has(w.pid))
       for (const profile of automatic) {
-        const window = bestWindow(windows, profile.exeName)
-        if (window === null || this.handledPids.has(window.pid)) continue
+        const window = bestWindow(fresh, profile.exeName)
+        if (window === null) continue
         const seen = this.firstSeen.get(window.pid) ?? this.now()
         this.firstSeen.set(window.pid, seen)
         if (this.now() - seen < SETTLE_MS) continue
+        if (this.busy || this.state.phase !== 'idle') return
         logger.info(`Automatic start for profile ${profile.exeName} (pid ${window.pid})`)
-        await this.startFor(profile, window)
+        this.busy = true
+        try {
+          await this.startFor(profile, window)
+        } finally {
+          this.busy = false
+        }
         return // one game at a time
       }
     } catch (error) {
@@ -380,9 +420,9 @@ export class AutomationService {
     const seat = this.options.seats.freeSeat()
     this.setIdle()
     if (seat === null) throw new AppException('alreadyRunning', 'Every player is already playing.')
-    this.handledPids.add(window.pid)
     await this.options.profiles.markUsed(profile.id).catch(() => {})
     await this.options.seats.start(startInputFor(profile, window, seat, controllerSlot))
+    this.handledPids.add(window.pid)
   }
 
   private async waitForWindow(exeName: string, run: number): Promise<WindowInfo | null> {

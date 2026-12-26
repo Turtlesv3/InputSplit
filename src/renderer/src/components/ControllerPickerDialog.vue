@@ -46,6 +46,7 @@ async function choose(slot: number | null): Promise<void> {
           ? 'border-accent/45 bg-accent-soft'
           : 'border-line hover:bg-surface-2'
       "
+      :aria-pressed="isolation.selection.controllerSlot === null"
       @click="choose(null)"
     >
       <Shuffle class="size-4 text-text-muted" aria-hidden="true" />

@@ -10,6 +10,7 @@ import OnboardingDialog from './components/OnboardingDialog.vue'
 import ReportProblemDialog from './components/ReportProblemDialog.vue'
 import ToastHost from './components/ToastHost.vue'
 import { subscribe } from './api'
+import { shouldIgnoreShortcutEvent } from './lib/shortcut-guard'
 import { useSettingsStore } from './stores/settings'
 
 const router = useRouter()
@@ -28,6 +29,7 @@ media.addEventListener('change', applyTheme)
 const pages = ['/', '/applications', '/controllers', '/profiles', '/settings', '/about']
 function onKeydown(event: KeyboardEvent): void {
   if (!event.ctrlKey || event.altKey || event.shiftKey) return
+  if (shouldIgnoreShortcutEvent(event)) return
   const index = Number(event.key) - 1
   const page = pages[index]
   if (page !== undefined) {

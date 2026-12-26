@@ -26,12 +26,14 @@ const colors = {
       <div
         v-for="toast in ui.toasts"
         :key="toast.id"
+        :role="toast.tone === 'danger' ? 'alert' : undefined"
         class="pointer-events-auto flex gap-3 rounded-lg border border-line-strong bg-surface-2 px-3.5 py-3 shadow-[var(--shadow-pop)]"
       >
         <component
           :is="icons[toast.tone]"
           class="mt-0.5 size-4 shrink-0"
           :class="colors[toast.tone]"
+          aria-hidden="true"
         />
         <div class="min-w-0 flex-1">
           <p class="text-[13px] font-medium text-text">{{ toast.title }}</p>
@@ -51,7 +53,7 @@ const colors = {
           :aria-label="$t('common.close')"
           @click="ui.dismissToast(toast.id)"
         >
-          <X class="size-3.5" />
+          <X class="size-3.5" aria-hidden="true" />
         </button>
       </div>
     </TransitionGroup>

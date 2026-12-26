@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -40,7 +40,10 @@ const ReleaseSchema = z.object({
 /** Compares dotted versions numerically ("0.10.0" > "0.9.3"); pre-release tags rank lower. */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
-    const [core = '', pre] = v.replace(/^v/i, '').split('-', 2)
+    const raw = v.replace(/^v/i, '')
+    const dash = raw.indexOf('-')
+    const core = dash === -1 ? raw : raw.slice(0, dash)
+    const pre = dash === -1 ? undefined : raw.slice(dash + 1)
     return { parts: core.split('.').map((n) => Number.parseInt(n, 10) || 0), pre }
   }
   const x = parse(a)
@@ -52,7 +55,31 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0
   if (x.pre === undefined) return 1
   if (y.pre === undefined) return -1
-  return x.pre.localeCompare(y.pre)
+  return comparePrerelease(x.pre, y.pre)
+}
+
+/** Semver-style pre-release order: dotted identifiers, numeric ones compared as numbers. */
+function comparePrerelease(a: string, b: string): number {
+  const xs = a.split('.')
+  const ys = b.split('.')
+  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+    const x = xs[i]
+    const y = ys[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    const xNumeric = /^\d+$/.test(x)
+    const yNumeric = /^\d+$/.test(y)
+    if (xNumeric && yNumeric) {
+      const diff = Number(x) - Number(y)
+      if (diff !== 0) return Math.sign(diff)
+    } else if (xNumeric !== yNumeric) {
+      return xNumeric ? -1 : 1
+    } else {
+      const order = x.localeCompare(y)
+      if (order !== 0) return Math.sign(order)
+    }
+  }
+  return 0
 }
 
 class CheckFailed extends Error {
@@ -81,6 +108,8 @@ export interface UpdateServiceOptions {
   downloadDir?: string
   /** Quits the app and runs the downloaded installer, which starts the new version. */
   runInstaller: (path: string) => Promise<void>
+  /** How long a release check, checksum request or stalled download may wait. */
+  timeoutMs?: number
 }
 
 /** Fired once per version: when it is downloaded (`ready`), or found by a dev build. */
@@ -96,15 +125,20 @@ export class UpdateService {
   readonly found = new Emitter<UpdateFound>()
   private installer: Installer | null = null
   /** The verified installer on disk and its version. */
-  private downloaded: { path: string; version: string } | null = null
+  private downloaded: { path: string; version: string; sha256: string } | null = null
   private timer: NodeJS.Timeout | null = null
+  private automatic = false
+  /** Invalidates scheduled and in-flight automatic checks when they are turned off. */
+  private automaticRun = 0
   private announced: string | null = null
   private readonly fetch: typeof globalThis.fetch
   private readonly downloadDir: string
+  private readonly timeoutMs: number
 
   constructor(private readonly options: UpdateServiceOptions) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.downloadDir = options.downloadDir ?? join(tmpdir(), 'InputSplit-update')
+    this.timeoutMs = options.timeoutMs ?? 30_000
     this.state = {
       status: 'idle',
       currentVersion: options.currentVersion,
@@ -126,14 +160,24 @@ export class UpdateService {
     return this.state.status === 'ready' ? (this.downloaded?.path ?? null) : null
   }
 
+  /** SHA-256 of the verified installer, for re-checking it right before it runs. */
+  readyInstallerDigest(): string | null {
+    return this.downloaded?.sha256 ?? null
+  }
+
   /** Automatic checks: shortly after start, then every few hours. */
   setAutomatic(enabled: boolean): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    this.automatic = enabled
+    const generation = ++this.automaticRun
     if (!enabled) return
     const schedule = (delay: number) => {
       this.timer = setTimeout(() => {
-        void this.check().finally(() => schedule(CHECK_INTERVAL_MS))
+        this.timer = null
+        void this.check().finally(() => {
+          if (this.automatic && generation === this.automaticRun) schedule(CHECK_INTERVAL_MS)
+        })
       }, delay)
     }
     schedule(FIRST_CHECK_DELAY_MS)
@@ -147,21 +191,24 @@ export class UpdateService {
     }
     this.set({ ...this.state, status: 'checking' })
     try {
-      const response = await this.fetch(RELEASES_API, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'InputSplit' },
+      const release = await this.withTimeout(async (signal) => {
+        const response = await this.fetch(RELEASES_API, {
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'InputSplit' },
+          signal,
+        })
+        if (!response.ok) {
+          // 404: no published release, or the repository is not public. Either way nothing
+          // can be checked, so it is a failure, never "up to date".
+          const reason =
+            response.status === 404
+              ? 'unreachable'
+              : response.status === 403 || response.status === 429
+                ? 'rateLimited'
+                : 'network'
+          throw new CheckFailed(reason, `GitHub answered ${response.status}`)
+        }
+        return ReleaseSchema.parse(await response.json())
       })
-      if (!response.ok) {
-        // 404: no published release, or the repository is not public. Either way nothing
-        // can be checked, so it is a failure, never "up to date".
-        const reason =
-          response.status === 404
-            ? 'unreachable'
-            : response.status === 403 || response.status === 429
-              ? 'rateLimited'
-              : 'network'
-        throw new CheckFailed(reason, `GitHub answered ${response.status}`)
-      }
-      const release = ReleaseSchema.parse(await response.json())
       const latest = release.tag_name.replace(/^v/i, '')
       const newer =
         !release.draft &&
@@ -240,7 +287,10 @@ export class UpdateService {
   }
 
   dispose(): void {
+    this.automatic = false
+    this.automaticRun++
     if (this.timer) clearTimeout(this.timer)
+    this.timer = null
   }
 
   private announce(version: string): void {
@@ -258,59 +308,145 @@ export class UpdateService {
     const installer = this.installer
     if (installer === null) throw new Error('The release has no installer')
     this.set({ ...this.state, status: 'downloading', progress: 0 })
+    // Download next to the final folder; the previous verified installer stays intact until
+    // the new one has passed its checksum.
+    const staging = `${this.downloadDir}.staging-${process.pid}-${Date.now()}`
     try {
+      const checksumUrl = installer.checksumUrl
+      if (checksumUrl === null) throw new Error('The release has no installer checksum')
+      await mkdir(staging, { recursive: true })
+      const stagedPath = join(staging, installer.name)
+      const hash = await this.fetchTo(installer, stagedPath)
+      const expected = await this.withTimeout(async (signal) => {
+        const response = await this.fetch(checksumUrl, { signal })
+        if (!response.ok) throw new Error(`Checksum download failed (${response.status})`)
+        const value = (await response.text()).trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+        if (!/^[0-9a-f]{64}$/.test(value)) throw new Error('The installer checksum is malformed')
+        return value
+      })
+      if (expected !== hash) throw new Error('The installer checksum does not match')
       await rm(this.downloadDir, { recursive: true, force: true })
       await mkdir(this.downloadDir, { recursive: true })
       const path = join(this.downloadDir, installer.name)
-      const hash = await this.fetchTo(installer, path)
-      if (installer.checksumUrl !== null) {
-        const response = await this.fetch(installer.checksumUrl)
-        if (!response.ok) throw new Error(`Checksum download failed (${response.status})`)
-        const expected = (await response.text()).trim().split(/\s+/)[0]?.toLowerCase()
-        if (expected !== hash) throw new Error('The installer checksum does not match')
-      }
-      this.downloaded = { path, version }
+      await rename(stagedPath, path)
+      await rm(staging, { recursive: true, force: true }).catch(() => {})
+      this.downloaded = { path, version, sha256: hash }
       this.options.logger.info(`Update ${version} downloaded and verified`)
       this.set({ ...this.state, status: 'ready', progress: null })
     } catch (error) {
-      this.downloaded = null
+      await rm(staging, { recursive: true, force: true }).catch(() => {})
+      const stillReady =
+        this.downloaded !== null && this.state.latestVersion !== this.downloaded.version
       this.options.logger.warn(`Update download failed: ${String(error)}`)
-      this.set({ ...this.state, status: 'available', progress: null })
+      this.set({
+        ...this.state,
+        status: stillReady ? 'ready' : 'available',
+        latestVersion: stillReady ? this.downloaded!.version : this.state.latestVersion,
+        progress: null,
+      })
       throw error
     }
   }
 
-  private async fetchTo(installer: Installer, path: string): Promise<string> {
-    const response = await this.fetch(installer.url)
-    if (!response.ok || response.body === null) {
-      throw new Error(`Download failed (${response.status})`)
-    }
-    const hash = createHash('sha256')
-    const file = createWriteStream(path)
-    const total = Number(response.headers.get('content-length')) || installer.size
-    let received = 0
-    let lastPercent = -1
-    const reader = response.body.getReader()
+  /** Runs `work` with an abort signal that fires after `timeoutMs`, including body reads. */
+  private async withTimeout<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
     try {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        hash.update(value)
-        received += value.length
-        if (!file.write(value))
-          await new Promise<void>((resolve) => file.once('drain', () => resolve()))
-        const percent = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : null
-        if (percent !== null && percent !== lastPercent) {
-          lastPercent = percent
-          this.set({ ...this.state, progress: percent })
-        }
-      }
+      return await work(controller.signal)
     } finally {
-      await new Promise<void>((resolve, reject) =>
-        file.end((error?: Error | null) => (error ? reject(error) : resolve())),
-      )
+      clearTimeout(timer)
     }
-    return hash.digest('hex')
+  }
+
+  private async fetchTo(installer: Installer, path: string): Promise<string> {
+    const controller = new AbortController()
+    let stalled = false
+    let timer: NodeJS.Timeout | null = null
+    const arm = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(() => {
+        stalled = true
+        controller.abort()
+      }, this.timeoutMs)
+    }
+    const disarm = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+    }
+    arm()
+    try {
+      const response = await this.fetch(installer.url, { signal: controller.signal })
+      if (!response.ok || response.body === null) {
+        throw new Error(`Download failed (${response.status})`)
+      }
+      const hash = createHash('sha256')
+      const total = Number(response.headers.get('content-length')) || installer.size
+      const file = createWriteStream(path)
+      let streamError: Error | null = null
+      // Keep a listener attached so a write error cannot become an uncaught exception, and
+      // so `drain` waits reject instead of hanging.
+      file.on('error', (error) => {
+        streamError = error
+      })
+      let received = 0
+      let lastPercent = -1
+      const reader = response.body.getReader()
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          arm()
+          if (streamError !== null) throw streamError
+          hash.update(value)
+          received += value.length
+          if (!file.write(value)) {
+            await new Promise<void>((resolve, reject) => {
+              const onDrain = () => {
+                cleanup()
+                resolve()
+              }
+              const onError = (error: Error) => {
+                cleanup()
+                reject(error)
+              }
+              const cleanup = () => {
+                file.off('drain', onDrain)
+                file.off('error', onError)
+              }
+              file.once('drain', onDrain)
+              file.once('error', onError)
+            })
+          }
+          const percent = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : null
+          if (percent !== null && percent !== lastPercent) {
+            lastPercent = percent
+            this.set({ ...this.state, progress: percent })
+          }
+        }
+      } catch (error) {
+        await reader.cancel().catch(() => {})
+        throw error
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          file.end((error?: Error | null) => {
+            const failure = error ?? streamError
+            if (failure) reject(failure)
+            else resolve()
+          })
+        })
+      }
+      if (streamError !== null) throw streamError
+      if (installer.size > 0 && received !== installer.size) {
+        throw new Error(`Downloaded ${received} bytes, expected ${installer.size}`)
+      }
+      return hash.digest('hex')
+    } catch (error) {
+      if (stalled) throw new Error('The installer download timed out')
+      throw error
+    } finally {
+      disarm()
+    }
   }
 
   private set(state: UpdateState): void {

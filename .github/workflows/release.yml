@@ -53,9 +53,26 @@ jobs:
           else
             version="$(git tag --list 'v*' | node scripts/release-version.mjs)"
           fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version '$version' is not <major>.<minor>.<patch>." >&2
+            exit 1
+          fi
           echo "Releasing $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Check the release does not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [[ "$existing" == "true" ]]; then
+            echo "Removing unfinished draft release $TAG from an earlier run."
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          elif [[ "$existing" == "false" ]]; then
+            echo "Release $TAG already exists; bump package.json or push a new commit instead." >&2
+            exit 1
+          fi
       - name: Stamp the version into package.json
         run: npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
 
@@ -63,6 +80,22 @@ jobs:
       - run: npm test
       - name: Build native layer (MSVC)
         run: npm run build:native
+      - name: Run native protocol tests
+        run: native/build/bin/inputsplit-native-tests.exe
+      - name: Smoke test helper and hook on the probe
+        run: pwsh -NoProfile -File scripts/poc/smoke.ps1
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build desktop shell (WPF)
+        run: dotnet build desktop/InputSplit.sln -c Release --nologo
+      - name: Smoke test desktop shell against the native helper
+        env:
+          INPUTSPLIT_HELPER_PATH: ${{ github.workspace }}/resources/native/inputsplit-helper.exe
+        run: dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release --no-build --nologo
+      - name: Run desktop shell tests
+        run: dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release --nologo
       - name: Build app
         run: npm run build
       - name: Collect licenses
@@ -86,7 +119,7 @@ jobs:
           *"Windows protected your PC"*: click **More info → Run anyway**. Antivirus software may
           also warn. \`$installer.sha256\` holds the SHA-256 checksum of the installer.
 
-          InputSplit is an early preview meant for single-player / offline games. See the
+          InputSplit is meant for single-player / offline games. See the
           [README](https://github.com/$GITHUB_REPOSITORY#readme) for what works and the known
           limitations.
           EOF
@@ -106,10 +139,56 @@ jobs:
               | sed -E 's/ by @[^ ]+( in |$)/\1/' \
               | sed -E '/^## New Contributors/,/^$/d'
           } >> release-notes.md
+          # Create a draft first: the release becomes visible only in the last step, after
+          # the package-manager manifests are on main. If the manifest push fails, the draft
+          # stays unpublished and the next run replaces it.
           gh release create "$TAG" \
             dist/InputSplit.exe \
             dist/InputSplit.exe.sha256 \
             --target "$GITHUB_SHA" \
             --title "InputSplit $VERSION" \
             --notes-file release-notes.md \
-            --latest
+            --draft
+
+      - name: Update package manager manifests
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sha256="$(cut -d' ' -f1 dist/InputSplit.exe.sha256)"
+          node scripts/release-manifests.mjs \
+            --version "$VERSION" \
+            --sha256 "$sha256" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/InputSplit.exe" \
+            --date "$(date -u +%F)" \
+            --output .
+          if [ -z "$(git status --porcelain -- bucket packaging)" ]; then
+            echo "Manifests already up to date."
+            exit 0
+          fi
+          # Drop the build-time version stamp so the rebase below starts from a clean tree.
+          git checkout -- package.json package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/inputsplit.json "packaging/winget/narkotrxll.InputSplit/$VERSION"
+          git commit -m "chore(release): manifests for v$VERSION [skip ci]"
+          for attempt in 1 2; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "Could not rebase the manifest commit onto origin/main." >&2
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push to main failed (attempt $attempt); retrying after rebasing."
+            sleep 5
+          done
+          echo "Could not push the manifest commit to main." >&2
+          exit 1
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

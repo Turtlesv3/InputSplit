@@ -40,7 +40,10 @@ export interface HelperClientOptions {
   platform?: NodeJS.Platform
   spawnProcess?: (path: string) => ChildProcessWithoutNullStreams
   pingIntervalMs?: number
+  pingTimeoutMs?: number
   requestTimeoutMs?: number
+  /** How long stop() waits for a clean exit before killing the helper. */
+  stopTimeoutMs?: number
 }
 
 const RESTART_WINDOW_MS = 60_000
@@ -100,12 +103,19 @@ export class HelperClient implements NativeBackend {
     this.stopping = true
     this.clearTimers()
     const child = this.child
-    if (child === null) return
+    if (child === null) {
+      // A restart was waiting for its back-off timer; it must not leave the state
+      // claiming the helper is still coming back.
+      if (this.state.status === 'restarting') {
+        this.setState({ status: 'unavailable', reason: 'stopped' })
+      }
+      return
+    }
     await new Promise<void>((resolve) => {
       const killTimer = setTimeout(() => {
         child.kill()
         resolve()
-      }, 4000)
+      }, this.options.stopTimeoutMs ?? 4000)
       child.once('exit', () => {
         clearTimeout(killTimer)
         resolve()
@@ -150,9 +160,16 @@ export class HelperClient implements NativeBackend {
 
   private async launch(path: string): Promise<void> {
     this.setState({ status: this.restartTimes.length > 0 ? 'restarting' : 'starting', reason: null })
-    const child = this.options.spawnProcess
-      ? this.options.spawnProcess(path)
-      : spawn(path, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    let child: ChildProcessWithoutNullStreams
+    try {
+      child = this.options.spawnProcess
+        ? this.options.spawnProcess(path)
+        : spawn(path, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    } catch (error) {
+      this.options.logger.error(`Could not start the helper: ${String(error)}`)
+      this.setState({ status: 'crashed', reason: 'helperStartFailed' })
+      return
+    }
     this.child = child
     const splitter = new LineSplitter()
     child.stdout.setEncoding('utf8')
@@ -161,12 +178,22 @@ export class HelperClient implements NativeBackend {
     })
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk: string) => this.options.logger.log('warn', 'helper', chunk.trim()))
-    child.on('error', (error) => this.options.logger.error(`Helper process error: ${error.message}`))
+    child.on('error', (error) => {
+      this.options.logger.error(`Helper process error: ${error.message}`)
+      // A spawn failure (ENOENT/EACCES) may never emit 'exit': route it through the same
+      // restart/backoff path instead of waiting for the hello timeout.
+      if (this.child === child) this.handleExit(child, null, null)
+    })
     child.on('exit', (code, signal) => this.handleExit(child, code, signal))
     child.stdin.on('error', () => {}) // EPIPE after the helper died; handled by 'exit'
 
     try {
       const hello = await this.request('hello', {}, 10_000)
+      // The helper was stopped or replaced while it was still answering the handshake.
+      if (this.stopping || this.child !== child) {
+        child.kill()
+        return
+      }
       if (hello.protocolVersion !== HELPER_PROTOCOL_VERSION) {
         throw new AppException('protocolMismatch', `Helper protocol ${hello.protocolVersion}`)
       }
@@ -184,6 +211,7 @@ export class HelperClient implements NativeBackend {
       })
       this.startPing()
     } catch (error) {
+      if (this.stopping || this.child !== child) return
       const code = error instanceof AppException ? error.code : 'helperStartFailed'
       this.options.logger.error(`Helper handshake failed: ${String(error)}`)
       this.setState({ status: 'crashed', reason: code })
@@ -264,7 +292,7 @@ export class HelperClient implements NativeBackend {
   private startPing(): void {
     this.missedPings = 0
     this.pingTimer = setInterval(() => {
-      this.request('ping', {}, 4000)
+      this.request('ping', {}, this.options.pingTimeoutMs ?? 4000)
         .then(() => {
           this.missedPings = 0
         })

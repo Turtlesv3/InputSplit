@@ -1,9 +1,15 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { DEFAULT_FEATURES, type ProfileInput } from '@shared/domain'
 import { ProfilesService, validateExecutable } from './profiles-service'
+
+const tempDirs: string[] = []
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
 
 function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
   return {
@@ -23,7 +29,9 @@ function input(overrides: Partial<ProfileInput> = {}): ProfileInput {
 }
 
 function makeService() {
-  const path = join(mkdtempSync(join(tmpdir(), 'inputsplit-profiles-')), 'profiles.json')
+  const dir = mkdtempSync(join(tmpdir(), 'inputsplit-profiles-'))
+  tempDirs.push(dir)
+  const path = join(dir, 'profiles.json')
   return { path, service: new ProfilesService(path, () => {}) }
 }
 
@@ -73,6 +81,21 @@ describe('ProfilesService', () => {
     await expect(service.save(input({ id: 'missing', name: 'X' }))).rejects.toMatchObject({
       code: 'profileNotFound',
     })
+  })
+
+  it('keeps both profiles when two are saved at once', async () => {
+    const { service } = makeService()
+    await Promise.all([
+      service.save(input()),
+      service.save(
+        input({
+          name: 'Celeste',
+          exeName: 'Celeste.exe',
+          exePath: 'D:\\Games\\Celeste\\Celeste.exe',
+        }),
+      ),
+    ])
+    expect(service.list().map((p) => p.name)).toEqual(['Celeste', 'Red Dead Redemption 2'])
   })
 
   it('deletes and marks profiles as used', async () => {

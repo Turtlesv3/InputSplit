@@ -9,7 +9,9 @@
 //    Guide button (also from ProtoInput).
 //  * Slot lock: the game's user index 0 is redirected to the chosen physical slot and
 //    indexes 1..3 report "not connected", so the game sees exactly one controller.
-//    (User-index remapping from ProtoInput.)
+//    (User-index remapping from ProtoInput.) Every connected controller is merged into
+//    that single player, so a second pad or an agent's virtual pad still plays.
+//    Vibration goes to all of them.
 //  * Background: XInputEnable(FALSE) — which games call when they lose focus to make
 //    XInput return neutral data — is ignored while isolation is active. (InputSplit's own;
 //    ProtoInput does not hook XInputEnable.)
@@ -21,11 +23,17 @@
 
 #include <xinput.h>
 
+#include <mutex>
+
+#include "../common/hold_repeat.h"
+#include "../common/xinput_merge.h"
 #include "hook_state.h"
 #include "minhook_util.h"
 
 namespace inputsplit::hook {
 namespace {
+
+namespace pad = inputsplit::pad;
 
 using GetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using SetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_VIBRATION*);
@@ -51,48 +59,81 @@ struct Canonical {
 std::atomic<bool> g_gameWantsEnabled{true};  // last value the game passed to XInputEnable
 
 // ---- Pad bridge: PlayStation / Nintendo controllers the helper shows as XInput slots ----
-std::atomic<proto::PadBridgeMemory*> g_bridge{nullptr};
-std::atomic<ULONGLONG> g_bridgeNextTry{0};
+// The helper owns a named section and refreshes its header heartbeat while it is alive. A
+// cached view is revalidated on every access; a stale view (helper stopped, crashed or was
+// restarted) is unmapped and the section is reopened with a short retry interval.
+constexpr ULONGLONG kBridgeStaleMs = 5000;
+constexpr ULONGLONG kBridgeRetryMs = 750;
 
-proto::PadBridgeMemory* Bridge() {
-  proto::PadBridgeMemory* bridge = g_bridge.load(std::memory_order_acquire);
-  if (bridge != nullptr) return bridge;
+std::mutex g_bridgeMutex;
+proto::PadBridgeMemory* g_bridge = nullptr;
+ULONGLONG g_bridgeNextTry = 0;
+
+bool HeartbeatFresh(uint64_t heartbeat, uint64_t now) {
+  return heartbeat != 0 && now >= heartbeat && now - heartbeat <= kBridgeStaleMs;
+}
+
+bool HeaderValid(const proto::PadBridgeMemory* memory, uint64_t now) {
+  return memory != nullptr && memory->magic == proto::kPadBridgeMagic &&
+         memory->version == proto::kProtocolVersion && memory->ownerPid != 0 &&
+         HeartbeatFresh(memory->heartbeat, now);
+}
+
+void UnmapBridgeLocked() {
+  if (g_bridge != nullptr) {
+    UnmapViewOfFile(g_bridge);
+    g_bridge = nullptr;
+  }
+}
+
+proto::PadBridgeMemory* AcquireBridgeLocked() {
   const ULONGLONG now = GetTickCount64();
-  if (now < g_bridgeNextTry.load(std::memory_order_relaxed)) return nullptr;
+  if (g_bridge != nullptr) {
+    if (HeaderValid(g_bridge, now)) return g_bridge;
+    Log(LogLevel::Info, "Pad bridge disconnected");
+    UnmapBridgeLocked();
+    g_bridgeNextTry = now + kBridgeRetryMs;
+  }
+  if (now < g_bridgeNextTry) return nullptr;
   // Not there yet: the helper may turn the bridge on later.
-  g_bridgeNextTry.store(now + 2000, std::memory_order_relaxed);
   HANDLE section =
       OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, proto::kPadBridgeName);
-  if (section == nullptr) return nullptr;
+  if (section == nullptr) {
+    g_bridgeNextTry = now + kBridgeRetryMs;
+    return nullptr;
+  }
   void* view = MapViewOfFile(section, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
                              sizeof(proto::PadBridgeMemory));
   CloseHandle(section);  // the view keeps the section alive
-  if (view == nullptr) return nullptr;
-  auto* memory = static_cast<proto::PadBridgeMemory*>(view);
-  if (memory->magic != proto::kPadBridgeMagic || memory->version != proto::kProtocolVersion) {
-    UnmapViewOfFile(view);
+  if (view == nullptr) {
+    g_bridgeNextTry = now + kBridgeRetryMs;
     return nullptr;
   }
-  proto::PadBridgeMemory* expected = nullptr;
-  if (!g_bridge.compare_exchange_strong(expected, memory)) {
+  auto* memory = static_cast<proto::PadBridgeMemory*>(view);
+  if (!HeaderValid(memory, now)) {
     UnmapViewOfFile(view);
-    return expected;
+    g_bridgeNextTry = now + kBridgeRetryMs;
+    return nullptr;
   }
+  g_bridge = memory;
   Log(LogLevel::Info, "Pad bridge connected");
   return memory;
 }
 
 // Only while InputSplit isolates this game; a stopped session leaves the game as it was.
-proto::BridgedPad* BridgedSlot(DWORD physical) {
+// Caller holds g_bridgeMutex.
+proto::BridgedPad* BridgedEntryLocked(DWORD physical) {
   if (physical > 3 || g_active.load(std::memory_order_relaxed) == 0) return nullptr;
-  proto::PadBridgeMemory* bridge = Bridge();
+  proto::PadBridgeMemory* bridge = AcquireBridgeLocked();
   if (bridge == nullptr || bridge->slots[physical].connected == 0) return nullptr;
   return &bridge->slots[physical];
 }
 
 bool ReadBridged(DWORD physical, XINPUT_STATE* state) {
-  proto::BridgedPad* pad = BridgedSlot(physical);
-  if (pad == nullptr || state == nullptr) return false;
+  if (state == nullptr) return false;
+  std::lock_guard<std::mutex> lock(g_bridgeMutex);
+  proto::BridgedPad* pad = BridgedEntryLocked(physical);
+  if (pad == nullptr) return false;
   for (int attempt = 0; attempt < 4; ++attempt) {
     const uint32_t before = *reinterpret_cast<volatile uint32_t*>(&pad->sequence);
     if (before & 1) continue;  // the helper is writing
@@ -115,6 +156,144 @@ bool ReadBridged(DWORD physical, XINPUT_STATE* state) {
   return false;
 }
 
+// ---- Every controller drives player 1 while the slot lock is on -----------------------
+// The slot lock makes the game only read XInput user 0 and expect one controller. Other
+// connected controllers (a second physical pad, a bridged PlayStation pad, an agent's
+// virtual pad) are merged into that player instead of ignored: buttons OR together,
+// triggers take the stronger value, and each stick follows whichever controller deflects
+// it further. The chosen slot is merged first, so it wins exact ties.
+constexpr WORD kGuideButtonBit = 0x0400;
+
+std::mutex g_mergedMutex;
+XINPUT_GAMEPAD g_mergedPad{};
+uint32_t g_mergedPacket = 0;
+
+uint32_t MergedPacketNumber(const XINPUT_GAMEPAD& pad) {
+  std::lock_guard<std::mutex> lock(g_mergedMutex);
+  if (!pad::SameGamepad(pad, g_mergedPad)) {
+    g_mergedPad = pad;
+    ++g_mergedPacket;
+  }
+  return g_mergedPacket;
+}
+
+bool ReadSlotState(DWORD slot, bool extended, XINPUT_STATE* state) {
+  if (state == nullptr || slot > 3) return false;
+  GetStateFn real = extended && g_real.getStateEx != nullptr ? g_real.getStateEx : g_real.getState;
+  if (real != nullptr && real(slot, state) == ERROR_SUCCESS) return true;
+  return ReadBridged(slot, state);
+}
+
+bool ReadMergedPlayerOne(DWORD primary, bool extended, XINPUT_STATE* state) {
+  if (state == nullptr) return false;
+  XINPUT_GAMEPAD merged{};
+  bool any = false;
+  auto include = [&](DWORD slot) {
+    XINPUT_STATE source{};
+    if (!ReadSlotState(slot, extended, &source)) return;
+    pad::MergeGamepad(source.Gamepad, merged);
+    any = true;
+  };
+  if (primary <= 3) include(primary);
+  for (DWORD slot = 0; slot < 4; ++slot) {
+    if (slot != primary) include(slot);
+  }
+  if (!any) return false;
+  state->dwPacketNumber = MergedPacketNumber(merged);
+  state->Gamepad = merged;
+  return true;
+}
+
+// ---- D-pad hold repeat ----------------------------------------------------------------
+// The repeat and hold-marker state machines live in hold_repeat.h so host tests can
+// exercise their exact timing. Only the four D-pad bits and LB are touched here.
+
+std::mutex g_repeatMutex;
+pad::DpadRepeatBit g_repeat[4][4];      // [physical slot][D-pad bit]
+pad::ShoulderHoldMarker g_shoulder[4];  // [physical slot]
+
+bool IsT6ZombiesProcess() {
+  static const bool result = [] {
+    wchar_t path[MAX_PATH * 2] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
+    if (length == 0 || length >= sizeof(path) / sizeof(path[0])) return false;
+    const wchar_t* name = path;
+    for (const wchar_t* p = path; *p != L'\0'; ++p) {
+      if (*p == L'\\' || *p == L'/') name = p + 1;
+    }
+    return _wcsicmp(name, L"t6zm.exe") == 0;
+  }();
+  return result;
+}
+
+void ApplyHoldRepeat(DWORD physical, XINPUT_STATE* state) {
+  if (state == nullptr || physical > 3) return;
+  if (g_active.load(std::memory_order_relaxed) == 0 || !IsT6ZombiesProcess()) return;
+  const uint64_t now = GetTickCount64();
+  std::lock_guard<std::mutex> lock(g_repeatMutex);
+  uint16_t buttons = static_cast<uint16_t>(state->Gamepad.wButtons);
+  buttons = pad::StepDpadRepeat(g_repeat[physical], buttons, now);
+  buttons = pad::StepShoulderHoldMarker(g_shoulder[physical], buttons, now);
+  state->Gamepad.wButtons = buttons;
+}
+
+bool WriteBridgedRumble(DWORD physical, const XINPUT_VIBRATION* vibration) {
+  if (vibration == nullptr) return false;
+  std::lock_guard<std::mutex> lock(g_bridgeMutex);
+  proto::BridgedPad* pad = BridgedEntryLocked(physical);
+  if (pad == nullptr) return false;
+  pad->rumbleLeft = vibration->wLeftMotorSpeed;
+  pad->rumbleRight = vibration->wRightMotorSpeed;
+  MemoryBarrier();
+  InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pad->rumbleSequence));
+  return true;
+}
+
+DWORD WriteMergedRumble(XINPUT_VIBRATION* vibration) {
+  if (vibration == nullptr) return ERROR_BAD_ARGUMENTS;
+  bool any = false;
+  for (DWORD slot = 0; slot < 4; ++slot) {
+    if (g_real.setState != nullptr && g_real.setState(slot, vibration) == ERROR_SUCCESS) {
+      any = true;
+    } else if (WriteBridgedRumble(slot, vibration)) {
+      any = true;
+    }
+  }
+  return any ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED;
+}
+
+bool ReadBridgedCapabilities(DWORD physical, XINPUT_CAPABILITIES* caps) {
+  if (caps == nullptr) return false;
+  std::lock_guard<std::mutex> lock(g_bridgeMutex);
+  proto::BridgedPad* pad = BridgedEntryLocked(physical);
+  if (pad == nullptr) return false;
+  // A wired Xbox gamepad with every button, both sticks and both motors.
+  *caps = XINPUT_CAPABILITIES{};
+  caps->Type = XINPUT_DEVTYPE_GAMEPAD;
+  caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
+  caps->Flags = pad->wireless != 0 ? XINPUT_CAPS_WIRELESS : 0;
+  caps->Gamepad.wButtons = 0xF3FF;
+  caps->Gamepad.bLeftTrigger = 0xFF;
+  caps->Gamepad.bRightTrigger = 0xFF;
+  caps->Gamepad.sThumbLX = static_cast<SHORT>(0xFFC0);
+  caps->Gamepad.sThumbLY = static_cast<SHORT>(0xFFC0);
+  caps->Gamepad.sThumbRX = static_cast<SHORT>(0xFFC0);
+  caps->Gamepad.sThumbRY = static_cast<SHORT>(0xFFC0);
+  caps->Vibration.wLeftMotorSpeed = 0xFFFF;
+  caps->Vibration.wRightMotorSpeed = 0xFFFF;
+  return true;
+}
+
+bool ReadBridgedBattery(DWORD physical, XINPUT_BATTERY_INFORMATION* info) {
+  if (info == nullptr) return false;
+  std::lock_guard<std::mutex> lock(g_bridgeMutex);
+  proto::BridgedPad* pad = BridgedEntryLocked(physical);
+  if (pad == nullptr) return false;
+  info->BatteryType = pad->batteryType;
+  info->BatteryLevel = pad->batteryLevel;
+  return true;
+}
+
 // Maps the game's user index to a physical slot. Returns false if the game should see
 // "no controller" for this index.
 bool MapUserIndex(DWORD userIndex, DWORD& physical) {
@@ -135,13 +314,24 @@ DWORD WINAPI DetourGetState(DWORD userIndex, XINPUT_STATE* state) {
   Count(g_counters.xinputReads);
   DWORD physical = 0;
   if (!MapUserIndex(userIndex, physical)) return ERROR_DEVICE_NOT_CONNECTED;
+  if (IsActive(proto::kFeatureXInputSlotLock)) {
+    XINPUT_STATE merged{};
+    if (!ReadMergedPlayerOne(physical, false, &merged)) return ERROR_DEVICE_NOT_CONNECTED;
+    merged.Gamepad.wButtons &= static_cast<WORD>(~kGuideButtonBit);  // Guide: GetStateEx only
+    ApplyTuning(&merged);
+    ApplyHoldRepeat(physical, &merged);
+    OnControllerRead(physical, &merged);
+    if (state != nullptr) *state = merged;
+    return ERROR_SUCCESS;
+  }
   DWORD result = g_real.getState(physical, state);
   if (result != ERROR_SUCCESS && ReadBridged(physical, state)) {
     result = ERROR_SUCCESS;
-    if (state != nullptr) state->Gamepad.wButtons &= ~0x0400;  // Guide: GetStateEx only
+    if (state != nullptr) state->Gamepad.wButtons &= static_cast<WORD>(~kGuideButtonBit);
   }
   if (result == ERROR_SUCCESS) {
     ApplyTuning(state);
+    ApplyHoldRepeat(physical, state);
     OnControllerRead(physical, state);
   }
   return result;
@@ -151,11 +341,21 @@ DWORD WINAPI DetourGetStateEx(DWORD userIndex, XINPUT_STATE* state) {
   Count(g_counters.xinputReads);
   DWORD physical = 0;
   if (!MapUserIndex(userIndex, physical)) return ERROR_DEVICE_NOT_CONNECTED;
+  if (IsActive(proto::kFeatureXInputSlotLock)) {
+    XINPUT_STATE merged{};
+    if (!ReadMergedPlayerOne(physical, true, &merged)) return ERROR_DEVICE_NOT_CONNECTED;
+    ApplyTuning(&merged);
+    ApplyHoldRepeat(physical, &merged);
+    OnControllerRead(physical, &merged);
+    if (state != nullptr) *state = merged;
+    return ERROR_SUCCESS;
+  }
   GetStateFn fn = g_real.getStateEx != nullptr ? g_real.getStateEx : g_real.getState;
   DWORD result = fn(physical, state);
   if (result != ERROR_SUCCESS && ReadBridged(physical, state)) result = ERROR_SUCCESS;
   if (result == ERROR_SUCCESS) {
     ApplyTuning(state);
+    ApplyHoldRepeat(physical, state);
     OnControllerRead(physical, state);
   }
   return result;
@@ -164,15 +364,10 @@ DWORD WINAPI DetourGetStateEx(DWORD userIndex, XINPUT_STATE* state) {
 DWORD WINAPI DetourSetState(DWORD userIndex, XINPUT_VIBRATION* vibration) {
   DWORD physical = 0;
   if (!MapUserIndex(userIndex, physical)) return ERROR_DEVICE_NOT_CONNECTED;
+  if (IsActive(proto::kFeatureXInputSlotLock)) return WriteMergedRumble(vibration);
   DWORD result = g_real.setState(physical, vibration);
-  if (result != ERROR_SUCCESS && vibration != nullptr) {
-    if (proto::BridgedPad* pad = BridgedSlot(physical)) {
-      pad->rumbleLeft = vibration->wLeftMotorSpeed;
-      pad->rumbleRight = vibration->wRightMotorSpeed;
-      MemoryBarrier();
-      InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pad->rumbleSequence));
-      result = ERROR_SUCCESS;
-    }
+  if (result != ERROR_SUCCESS && WriteBridgedRumble(physical, vibration)) {
+    result = ERROR_SUCCESS;
   }
   return result;
 }
@@ -180,22 +375,18 @@ DWORD WINAPI DetourSetState(DWORD userIndex, XINPUT_VIBRATION* vibration) {
 DWORD WINAPI DetourGetCapabilities(DWORD userIndex, DWORD flags, XINPUT_CAPABILITIES* caps) {
   DWORD physical = 0;
   if (!MapUserIndex(userIndex, physical)) return ERROR_DEVICE_NOT_CONNECTED;
-  DWORD result = g_real.getCapabilities(physical, flags, caps);
-  if (result != ERROR_SUCCESS && caps != nullptr && BridgedSlot(physical) != nullptr) {
-    // A wired Xbox gamepad with every button, both sticks and both motors.
-    *caps = XINPUT_CAPABILITIES{};
-    caps->Type = XINPUT_DEVTYPE_GAMEPAD;
-    caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
-    caps->Gamepad.wButtons = 0xF3FF;
-    caps->Gamepad.bLeftTrigger = 0xFF;
-    caps->Gamepad.bRightTrigger = 0xFF;
-    caps->Gamepad.sThumbLX = static_cast<SHORT>(0xFFC0);
-    caps->Gamepad.sThumbLY = static_cast<SHORT>(0xFFC0);
-    caps->Gamepad.sThumbRX = static_cast<SHORT>(0xFFC0);
-    caps->Gamepad.sThumbRY = static_cast<SHORT>(0xFFC0);
-    caps->Vibration.wLeftMotorSpeed = 0xFFFF;
-    caps->Vibration.wRightMotorSpeed = 0xFFFF;
-    result = ERROR_SUCCESS;
+  auto read = [&](DWORD slot) {
+    DWORD result = g_real.getCapabilities(slot, flags, caps);
+    if (result != ERROR_SUCCESS && ReadBridgedCapabilities(slot, caps)) {
+      result = ERROR_SUCCESS;
+    }
+    return result;
+  };
+  DWORD result = read(physical);
+  if (result != ERROR_SUCCESS && IsActive(proto::kFeatureXInputSlotLock)) {
+    for (DWORD slot = 0; slot < 4 && result != ERROR_SUCCESS; ++slot) {
+      if (slot != physical) result = read(slot);
+    }
   }
   return result;
 }
@@ -203,12 +394,17 @@ DWORD WINAPI DetourGetCapabilities(DWORD userIndex, DWORD flags, XINPUT_CAPABILI
 DWORD WINAPI DetourGetBattery(DWORD userIndex, BYTE devType, XINPUT_BATTERY_INFORMATION* info) {
   DWORD physical = 0;
   if (!MapUserIndex(userIndex, physical)) return ERROR_DEVICE_NOT_CONNECTED;
-  DWORD result = g_real.getBattery != nullptr ? g_real.getBattery(physical, devType, info)
-                                              : ERROR_DEVICE_NOT_CONNECTED;
-  if (result != ERROR_SUCCESS && info != nullptr && BridgedSlot(physical) != nullptr) {
-    info->BatteryType = BATTERY_TYPE_WIRED;  // the helper does not read PlayStation batteries
-    info->BatteryLevel = BATTERY_LEVEL_FULL;
-    result = ERROR_SUCCESS;
+  auto read = [&](DWORD slot) {
+    DWORD result = g_real.getBattery != nullptr ? g_real.getBattery(slot, devType, info)
+                                                : ERROR_DEVICE_NOT_CONNECTED;
+    if (result != ERROR_SUCCESS && ReadBridgedBattery(slot, info)) result = ERROR_SUCCESS;
+    return result;
+  };
+  DWORD result = read(physical);
+  if (result != ERROR_SUCCESS && IsActive(proto::kFeatureXInputSlotLock)) {
+    for (DWORD slot = 0; slot < 4 && result != ERROR_SUCCESS; ++slot) {
+      if (slot != physical) result = read(slot);
+    }
   }
   return result;
 }
@@ -270,8 +466,14 @@ bool HookModule(const wchar_t* name, bool canonical) {
 }  // namespace
 
 bool InstallXInputHooks() {
+  // Called from the pipe worker (Configure) and lazily from the key-emulation thread.
+  std::lock_guard<std::recursive_mutex> installGuard(HookInstallMutex());
   static bool installed = false;
   if (installed) return true;
+  if (!EnsureMinHook()) {
+    Log(LogLevel::Error, "Could not initialise MinHook for XInput");
+    return false;
+  }
 
   // Preferred first: the first variant that loads becomes canonical.
   const wchar_t* variants[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll",
@@ -300,14 +502,45 @@ bool InstallXInputHooks() {
 }
 
 bool ReadPlayerOnePad(XINPUT_STATE* state) {
-  if (g_real.getState == nullptr && !InstallXInputHooks()) return false;
+  if (state == nullptr) return false;
+  {
+    std::lock_guard<std::recursive_mutex> installGuard(HookInstallMutex());
+    if (g_real.getState == nullptr && !InstallXInputHooks()) return false;
+  }
   DWORD physical = 0;
   if (!MapUserIndex(0, physical)) return false;
+  if (IsActive(proto::kFeatureXInputSlotLock)) {
+    XINPUT_STATE merged{};
+    if (!ReadMergedPlayerOne(physical, false, &merged)) return false;
+    merged.Gamepad.wButtons &= static_cast<WORD>(~kGuideButtonBit);
+    ApplyTuning(&merged);
+    *state = merged;
+    return true;
+  }
   if (g_real.getState(physical, state) != ERROR_SUCCESS && !ReadBridged(physical, state)) {
     return false;
   }
   ApplyTuning(state);
   return true;
+}
+
+void ResetPadBridge() {
+  {
+    std::lock_guard<std::mutex> lock(g_mergedMutex);
+    g_mergedPad = XINPUT_GAMEPAD{};
+    g_mergedPacket = 0;
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_repeatMutex);
+    for (auto& bits : g_repeat) pad::ResetDpadRepeat(bits);
+    for (pad::ShoulderHoldMarker& sh : g_shoulder) sh = pad::ShoulderHoldMarker{};
+  }
+  std::lock_guard<std::mutex> lock(g_bridgeMutex);
+  if (g_bridge != nullptr) {
+    UnmapViewOfFile(g_bridge);
+    g_bridge = nullptr;
+  }
+  g_bridgeNextTry = 0;  // the next XInput read opens a fresh view immediately
 }
 
 void OnXInputBackgroundEnabled() {

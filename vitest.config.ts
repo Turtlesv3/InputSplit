@@ -14,7 +14,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
     // Tests that need a DOM declare it per file: `// @vitest-environment happy-dom`.
     environment: 'node',
   },

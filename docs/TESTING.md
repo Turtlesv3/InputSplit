@@ -163,20 +163,20 @@ Suggested first set (single-player, no anti-cheat, different input stacks):
 | Profile → **Play** with the game closed | The game starts, the dashboard shows "Waiting for the window", then isolation turns on by itself. |
 | Profile with automatic start, game started from Steam | Isolation turns on about 4 s after the game window appears. After **Stop** it does not turn on again until the game is restarted. |
 | Tray → **Play** → a profile | Same as Play, without opening the window. |
-| Hold **LB + RB + View** 2 s | Starts the most recent profile whose game is open (one long vibration); again stops it (two short). With nothing to start: three short vibrations and a notification. |
-| Isolated game (borderless or windowed), hold **LB + RB + Menu** 1 s | A small readout appears in the top-left corner of the game's screen only (one long vibration): FPS close to what the game or Steam's FPS counter shows, frame time, "Input → frame" after pressing a button, and the screen's refresh rate. The game keeps running and keeps the controller; the desktop keeps keyboard focus. Held again: it disappears (two short vibrations). With no game isolated: three short vibrations. |
+| Hold **LB + RB**, then tap **View** | Starts the most recent profile whose game is open (one long vibration); again stops it (two short). With nothing to start: three short vibrations and a notification. Pressing all three at once or holding View before the chord does nothing. |
+| Isolated game (borderless or windowed), hold **LB + RB**, then tap **Menu** | A small readout appears in the top-left corner of the game's screen only (one long vibration): FPS close to what the game or Steam's FPS counter shows, frame time, "Input → frame" after pressing a button, and the screen's refresh rate. The game keeps running and keeps the controller; the desktop keeps keyboard focus. Tapped again: it disappears (two short vibrations). With no game isolated: three short vibrations. |
 | FPS readout with a Direct3D 9, Direct3D 11/12, OpenGL and Vulkan game | FPS shows for each; "Not available in this game" only when the game's renderer could not be hooked (some Vulkan games). The hook log (Diagnostics) names what was hooked: "Frame counter hooked: 0x…". |
 | Settings → **Start with Windows**, sign out and in | InputSplit starts hidden in the tray. |
 | Notifications | With the InputSplit window in the background, starting/stopping/closing the game shows a Windows notification. None while the window has focus. |
-| Settings → **Check now** | "You have the latest version" or the new version with **Download and install**; the installer starts and InputSplit quits. |
+| Settings → **Check now** | "You have the latest version (…)" or the new version downloads in the background, verifies its SHA-256 and shows **Restart and update**; restarting installs it (a plain quit installs it too). In a development build it says updates install only in the installed app. |
 | Onboarding (Settings → Show the welcome guide) | The controller step turns green after a button press; the screen step preselects the TV. |
 | Isolation with a TV/monitor that has speakers (HDMI or DisplayPort) | Only the game's sound plays on the TV (the dashboard shows "Game sound: …"); other apps stay on the usual speakers. Windows → Settings → Sound → Volume mixer lists the game on the TV. After **Stop** or closing the game it is back on its previous device. A screen without speakers changes nothing. |
-| Settings → **Two players**, two games, two controllers | Player 1 and Player 2 tabs each start their own game; each game reacts only to its own controller and keeps it in the background. |
+| Settings → Controller → **Two players**, two games, two controllers | Player 1 and Player 2 tabs each start their own game; each game reacts only to its own controller and keeps it in the background. |
 | Two players, the same controller (or "Any controller") for both | Start is disabled with "the other player already uses this controller" / "choose a controller for each game". |
-| Two players, **LB + RB + View** on player 2's controller | Stops only player 2's game; pressed again, starts player 2's profile. |
+| Two players, hold **LB + RB** then tap **View** on player 2's controller | Stops only player 2's game; tapped again, starts player 2's profile. |
 | Profiles → **Add from library** with Steam, Epic or GOG games installed | The installed games are listed (Steam ones with covers); picking one opens a new profile with the right `.exe`, and **Play** starts the game. |
 | Play a game for a few minutes, stop | The profile card shows the play time; it grows while the game is isolated. |
-| Settings → Backup → **Export**, then **Import** on another PC (or after deleting a profile) | The profiles come back; with "Also import settings" the theme and language follow too. Importing twice does not double the play time. |
+| Settings → Backup → **Export**, then **Import** on another PC (or after deleting a profile) | The profiles come back; with "Also import settings" the theme and other settings follow too. Importing twice does not double the play time. |
 | About → **Report a problem** → **Create report** | A report file appears in Downloads, Explorer shows it, and a GitHub issue opens with the version and the last game filled in. |
 
 ## Performance (C9)
@@ -187,10 +187,36 @@ Suggested first set (single-player, no anti-cheat, different input stacks):
 
 ## Automated tests in this repository
 
-- `npm test` — Vitest unit tests (status model, settings/profile persistence, IPC schemas,
-  helper protocol parsing, session state machine).
-- `npm run typecheck`, `npm run lint`.
-- `npm run build && xvfb-run -a npm run check:layout` — walks every screen in every language
+- `npm test` — Vitest unit tests: shared status and seat rules, settings/profile/playtime/
+  compatibility-history persistence, IPC schemas and sender checks, preload API, helper
+  protocol parsing and events, session/update/overlay/automation services, renderer stores
+  and components, and the release-manifest generator (`scripts/release-manifests.test.mjs`).
+- `npm run lint`, `npm run format:check`, `npm run typecheck`.
+- `npm run build && xvfb-run -a npm run check:layout` - walks every screen
   with the simulated backend and reports text that does not fit.
-- Native: compile checks in CI (MSVC) and `native/build-mingw` (MinGW). Wine smoke tests are
-  documented in `scripts/poc/` and are run manually.
+- Native: `npm run build:native` also builds `native/build/bin/inputsplit-native-tests.exe`
+  (hook protocol layout and validation, XInput merge, D-pad repeat and LB hold marker, HID
+  report decoding, virtual-pad rules, touchpad decoding); run it directly.
+- Desktop shell (needs the .NET 9 SDK): `dotnet build desktop/InputSplit.sln -c Release`, then
+  `dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release`
+  (32 tests: model and compatibility catalog, settings/profile/playtime/compat stores,
+  sessions and helper client, seat rules and coordinator, using the test executable
+  re-launched as a fake helper process) and
+  `dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release`
+  (launches the real helper and checks handshake, ping, listings, pad bridge, helper stop
+  and settings round-trip; see `desktop/README.md`).
+- `pwsh -File scripts/poc/smoke.ps1` — non-interactive end-to-end smoke test on Windows:
+  starts `InputSplitProbe.exe`, isolates it through the helper, asserts that all seven
+  features report active, the activation shield subclasses windows and the game window has
+  `WS_EX_NOACTIVATE` (click isolation, RESEARCH §4.2), stops cleanly and checks that the
+  style bit is gone again, checks that the helper exits within five seconds when stdin
+  closes, then restarts the helper, isolates the probe again, kills the helper and confirms
+  the probe keeps running with the style bit cleared by the fail-safe.
+- CI: the Linux web job runs lint, format check, typecheck, tests and the app build; the
+  MinGW job cross-compiles the 64-bit and 32-bit native targets; the Windows job builds the
+  native layer with MSVC, runs the native tests and the Probe smoke test, sets up .NET 9,
+  builds the desktop solution, runs the desktop smoke test and tests, builds the app,
+  collects licenses and packages the installer. The Windows release workflow runs the same
+  native, Probe smoke and desktop checks before packaging, creates the GitHub release as a
+  draft, pushes the package-manager manifests to main and only then publishes it. Wine
+  experiments are documented in `scripts/poc/` and are run manually.

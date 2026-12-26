@@ -184,6 +184,32 @@ const meters = computed(() => [
   { label: triggerNames.value[0], value: Math.round(lt.value * 100) },
   { label: triggerNames.value[1], value: Math.round(rt.value * 100) },
 ])
+
+const touchpadClick = computed(() => props.state?.touchpad?.click === true)
+/** Active contacts mapped from touch-surface coordinates into the drawn touchpad. */
+const touchpadPoints = computed(() => {
+  const pad = props.state?.touchpad
+  const area = layout.value.touchpadArea
+  if (pad === undefined || area === undefined) return []
+  const padWidth = Math.max(1, pad.width)
+  const padHeight = Math.max(1, pad.height)
+  const areaHeight = area.bottom - area.top
+  const points: { key: number; x: number; y: number }[] = []
+  pad.contacts.forEach((contact, i) => {
+    if (!contact.active) return
+    const nx = Math.min(1, Math.max(0, contact.x / padWidth))
+    const ny = Math.min(1, Math.max(0, contact.y / padHeight))
+    const widthAt = area.wTop + (area.wBottom - area.wTop) * ny
+    const inset = Math.min(8, widthAt * 0.1)
+    const usable = Math.max(1, widthAt - inset * 2)
+    points.push({
+      key: i,
+      x: area.cx - usable / 2 + nx * usable,
+      y: area.top + 5 + ny * Math.max(1, areaHeight - 10),
+    })
+  })
+  return points
+})
 </script>
 
 <template>
@@ -269,13 +295,24 @@ const meters = computed(() => [
       />
 
       <!-- touchpad, light strips, speaker -->
-      <path
-        v-if="layout.touchpad"
-        :d="layout.touchpad"
-        :fill="url('touch')"
-        stroke="var(--pad-edge)"
-        stroke-width="1.2"
-      />
+      <g v-if="layout.touchpad">
+        <path
+          :d="layout.touchpad"
+          :fill="url('touch')"
+          :stroke="touchpadClick ? 'var(--pad-on)' : 'var(--pad-edge)'"
+          :stroke-width="touchpadClick ? 2.2 : 1.2"
+        />
+        <circle
+          v-for="p in touchpadPoints"
+          :key="p.key"
+          :cx="p.x"
+          :cy="p.y"
+          r="4.2"
+          fill="var(--pad-on)"
+          stroke="var(--pad-on-ink)"
+          stroke-width="1"
+        />
+      </g>
       <template v-if="layout.lightStrips">
         <path v-for="(d, i) in layout.lightStrips" :key="i" :d="d" class="strip" />
       </template>
@@ -437,10 +474,19 @@ const meters = computed(() => [
           <span class="font-medium">{{ t.label }}</span
           ><span class="tabular">{{ t.value }}%</span>
         </div>
-        <div class="h-1.5 overflow-hidden rounded-full bg-surface-3">
+        <div
+          class="h-1.5 overflow-hidden rounded-full bg-surface-3"
+          role="progressbar"
+          :aria-label="$t('controllers.triggerLevel', { name: t.label })"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="t.value"
+          :aria-valuetext="`${t.value}%`"
+        >
           <div
             class="h-full rounded-full bg-accent transition-[width] duration-75"
             :style="{ width: `${t.value}%` }"
+            aria-hidden="true"
           />
         </div>
       </div>

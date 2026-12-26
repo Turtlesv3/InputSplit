@@ -5,7 +5,7 @@
  */
 export interface InputTool {
   id: string
-  /** Product name, shown as is in every language. */
+  /** Product name, shown as is. */
   name: string
   /** Lower-case process names. */
   exes: string[]

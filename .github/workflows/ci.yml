@@ -53,6 +53,23 @@ jobs:
       - run: npm ci
       - name: Build native layer (MSVC)
         run: npm run build:native
+      - name: Run native protocol tests
+        run: native/build/bin/inputsplit-native-tests.exe
+      - name: Smoke test helper and hook on the probe
+        run: pwsh -NoProfile -File scripts/poc/smoke.ps1
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build desktop shell (WPF)
+        run: dotnet build desktop/InputSplit.sln -c Release --nologo
+      - name: Smoke test desktop shell against the native helper
+        env:
+          INPUTSPLIT_HELPER_PATH: ${{ github.workspace }}/resources/native/inputsplit-helper.exe
+        run: dotnet run --project desktop/src/InputSplit.Smoke/InputSplit.Smoke.csproj -c Release --no-build --nologo
+      - name: Run desktop shell tests
+        if: ${{ hashFiles('desktop/src/InputSplit.Tests/InputSplit.Tests.csproj') != '' }}
+        run: dotnet run --project desktop/src/InputSplit.Tests/InputSplit.Tests.csproj -c Release --nologo
       - name: Build app
         run: npm run build
       - name: Collect licenses
@@ -65,11 +82,14 @@ jobs:
           name: inputsplit-native
           path: |
             native/build/bin/inputsplit-helper.exe
+            native/build/bin/inputsplit-pad.exe
             native/build/bin/InputSplitHook64.dll
             native/build/bin/InputSplitProbe.exe
+            native/build/bin/inputsplit-native-tests.exe
             native/build32/bin/InputSplitHook32.dll
             native/build32/bin/InputSplitProbe32.exe
             scripts/poc/isolate.ps1
+            scripts/poc/smoke.ps1
             docs/TESTING.md
       - name: Upload installer
         uses: actions/upload-artifact@v4

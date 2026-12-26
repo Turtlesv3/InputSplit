@@ -47,6 +47,7 @@ async function choose(window: WindowInfo): Promise<void> {
       <UiSearchInput v-model="query" :placeholder="$t('apps.search')" />
       <UiSegmented
         v-model="filter"
+        :label="$t('picker.gameTitle')"
         :options="[
           { value: 'games', label: $t('apps.filterGames') },
           { value: 'all', label: $t('apps.filterAll') },

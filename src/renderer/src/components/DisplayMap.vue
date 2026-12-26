@@ -32,6 +32,30 @@ const layout = computed(() => {
     fontSize: Math.max(width, height) * 0.032,
   }
 })
+
+function onKeydown(event: KeyboardEvent, index: number): void {
+  const rects = layout.value?.rects ?? []
+  const rect = rects[index]
+  if (!rect) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    emit('select', rect.display.id)
+    return
+  }
+  let next = index
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % rects.length
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+    next = (index - 1 + rects.length) % rects.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = rects.length - 1
+  else return
+  event.preventDefault()
+  const target = rects[next]
+  if (!target) return
+  const svg = (event.currentTarget as Element).closest('svg')
+  svg?.querySelectorAll<SVGGElement>('[role="option"]')[next]?.focus()
+  emit('select', target.display.id)
+}
 </script>
 
 <template>
@@ -43,14 +67,14 @@ const layout = computed(() => {
     :aria-label="$t('displays.mapLabel')"
   >
     <g
-      v-for="r in layout.rects"
+      v-for="(r, i) in layout.rects"
       :key="r.display.id"
       role="option"
       :aria-selected="r.display.id === selectedId"
-      tabindex="0"
-      class="cursor-pointer outline-none"
+      :tabindex="r.display.id === selectedId || (!selectedId && i === 0) ? 0 : -1"
+      class="cursor-pointer rounded-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-accent)]"
       @click="emit('select', r.display.id)"
-      @keydown.enter.prevent="emit('select', r.display.id)"
+      @keydown="onKeydown($event, i)"
     >
       <rect
         :x="r.x"

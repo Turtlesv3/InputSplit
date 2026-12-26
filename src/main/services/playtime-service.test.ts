@@ -1,11 +1,19 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { PlaytimeService } from './playtime-service'
 
+const tempDirs: string[] = []
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
+
 function makeService() {
-  const path = join(mkdtempSync(join(tmpdir(), 'inputsplit-playtime-')), 'playtime.json')
+  const dir = mkdtempSync(join(tmpdir(), 'inputsplit-playtime-'))
+  tempDirs.push(dir)
+  const path = join(dir, 'playtime.json')
   const now = new Date('2026-10-14T20:00:00Z')
   return {
     path,
@@ -31,6 +39,13 @@ describe('PlaytimeService', () => {
     const reloaded = new PlaytimeService(path, () => {})
     await reloaded.load()
     expect(reloaded.get()['celeste.exe']?.totalMs).toBe(45 * 60_000)
+  })
+
+  it('keeps play time for two games recorded at once', async () => {
+    const { service } = makeService()
+    await Promise.all([service.record('a.exe', 60_000), service.record('b.exe', 90_000)])
+    expect(service.get()['a.exe']?.totalMs).toBe(60_000)
+    expect(service.get()['b.exe']?.totalMs).toBe(90_000)
   })
 
   it('never counts a backup twice', async () => {

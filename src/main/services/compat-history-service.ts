@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { CompatHistorySchema, type CompatHistory } from '@shared/domain'
 import type { CompatOutcome } from '@shared/compatibility'
 import { Emitter } from '../util/emitter'
+import { Mutex } from '../util/mutex'
 import { JsonFileStore } from './json-store'
 
 const FileSchema = z.object({ version: z.literal(1), games: CompatHistorySchema })
@@ -16,6 +17,7 @@ const MAX_GAMES = 500
 
 export class CompatHistoryService {
   private games: CompatHistory = {}
+  private readonly queue = new Mutex()
   private readonly store: JsonFileStore<typeof FileSchema>
   readonly changes = new Emitter<CompatHistory>()
 
@@ -36,15 +38,17 @@ export class CompatHistoryService {
   }
 
   async record(exeName: string, outcome: CompatOutcome): Promise<void> {
-    const entries = Object.entries({
-      ...this.games,
-      [exeName.toLowerCase()]: { outcome, at: this.now().toISOString() },
+    await this.queue.run(async () => {
+      const entries = Object.entries({
+        ...this.games,
+        [exeName.toLowerCase()]: { outcome, at: this.now().toISOString() },
+      })
+        .sort(([, a], [, b]) => b.at.localeCompare(a.at))
+        .slice(0, MAX_GAMES)
+      const games = Object.fromEntries(entries)
+      await this.store.write({ version: 1, games })
+      this.games = games
+      this.changes.emit(games)
     })
-      .sort(([, a], [, b]) => b.at.localeCompare(a.at))
-      .slice(0, MAX_GAMES)
-    const games = Object.fromEntries(entries)
-    await this.store.write({ version: 1, games })
-    this.games = games
-    this.changes.emit(games)
   }
 }

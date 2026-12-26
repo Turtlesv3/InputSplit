@@ -161,10 +161,21 @@ Json MoveWindowToDisplay(HWND hwnd, const std::wstring& displayId, const std::st
     return nullptr;
   }
 
+  // Measure the normal (restored) window: a minimised window reports its off-screen iconic
+  // rectangle and a maximised one the full monitor, neither of which is the size to keep.
   RECT previous{};
-  GetWindowRect(hwnd, &previous);
+  const bool iconic = IsIconic(hwnd) != FALSE;
+  const bool zoomed = IsZoomed(hwnd) != FALSE;
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if ((iconic || zoomed) && GetWindowPlacement(hwnd, &placement)) {
+    previous = placement.rcNormalPosition;
+  } else {
+    GetWindowRect(hwnd, &previous);
+  }
   // Bring a maximised/minimised window back to a normal state first, without activating it.
-  if (IsZoomed(hwnd) || IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE);
+  // ShowWindowAsync and SWP_ASYNCWINDOWPOS are both posted to the window's thread in order.
+  if (iconic || zoomed) ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE);
 
   LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
   bool hasTitleBar = (style & WS_CAPTION) == WS_CAPTION;
@@ -175,8 +186,10 @@ Json MoveWindowToDisplay(HWND hwnd, const std::wstring& displayId, const std::st
     next = target->info.rcMonitor;
   } else {
     const RECT& work = target->info.rcWork;
-    LONG width = std::min(previous.right - previous.left, work.right - work.left);
-    LONG height = std::min(previous.bottom - previous.top, work.bottom - work.top);
+    LONG width = (std::max)(1L, (std::min)(previous.right - previous.left,
+                                           work.right - work.left));
+    LONG height = (std::max)(1L, (std::min)(previous.bottom - previous.top,
+                                            work.bottom - work.top));
     next.left = work.left + ((work.right - work.left) - width) / 2;
     next.top = work.top + ((work.bottom - work.top) - height) / 2;
     next.right = next.left + width;

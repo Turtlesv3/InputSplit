@@ -37,7 +37,14 @@ export interface Selection {
 }
 
 export type CannotStartReason =
-  'backend' | 'noTarget' | 'checking' | 'blocked' | 'noFeatures' | SeatConflict
+  | 'backend'
+  | 'backendStarting'
+  | 'twoPlayersOff'
+  | 'noTarget'
+  | 'checking'
+  | 'blocked'
+  | 'noFeatures'
+  | SeatConflict
 
 interface SeatState {
   view: IsolationView
@@ -82,6 +89,9 @@ export const useIsolationStore = defineStore('isolation', () => {
   )
   const activeSeat = ref<Seat>(0)
   const current = computed(() => seats.value[activeSeat.value]!)
+  // Bumped whenever a compatibility check starts or is invalidated, so a slow
+  // response can never overwrite the result for a newer target or cleared state.
+  const checkRuns = new WeakMap<SeatState, number>()
 
   /** Read and write the shown seat as if there were only one. */
   function field<K extends keyof SeatState>(key: K) {
@@ -148,6 +158,7 @@ export const useIsolationStore = defineStore('isolation', () => {
       moveWindow: next.displayId !== null,
       features: next.features.length > 0 ? requested : state.selection.features,
     }
+    invalidateCheck(state)
     state.check = null
   }
 
@@ -210,7 +221,10 @@ export const useIsolationStore = defineStore('isolation', () => {
   })
 
   const cannotStartReason = computed<CannotStartReason | null>(() => {
-    if (backend.state?.status !== 'ready') return 'backend'
+    const status = backend.state?.status
+    if (status === 'starting' || status === 'restarting') return 'backendStarting'
+    if (status !== 'ready') return 'backend'
+    if (activeSeat.value === 1 && !settingsStore.settings.twoPlayers) return 'twoPlayersOff'
     if (selection.value.target === null) return 'noTarget'
     if (checking.value) return 'checking'
     if (check.value !== null && check.value.blockers.length > 0) return 'blocked'
@@ -224,15 +238,26 @@ export const useIsolationStore = defineStore('isolation', () => {
     return seatClash.value
   })
 
-  async function runCheck(state: SeatState = current.value): Promise<void> {
+  function invalidateCheck(state: SeatState): void {
+    checkRuns.set(state, (checkRuns.get(state) ?? 0) + 1)
+    state.checking = false
+  }
+
+  async function runCheck(state: SeatState = current.value): Promise<TargetCheck | null> {
     const target = state.selection.target
-    if (target === null) return
+    if (target === null) return null
+    const token = (checkRuns.get(state) ?? 0) + 1
+    checkRuns.set(state, token)
     state.checking = true
     state.check = null
     try {
-      state.check = await call('windows:checkTarget', target.pid)
+      const result = await call('windows:checkTarget', target.pid)
+      if (checkRuns.get(state) !== token) return null
+      state.check = result
+      return result
     } catch (error) {
-      state.check = {
+      if (checkRuns.get(state) !== token) return null
+      const check: TargetCheck = {
         pid: target.pid,
         exePath: target.exePath,
         architecture: 'unknown',
@@ -240,8 +265,10 @@ export const useIsolationStore = defineStore('isolation', () => {
         warnings: [],
         antiCheat: null,
       }
+      state.check = check
+      return check
     } finally {
-      state.checking = false
+      if (checkRuns.get(state) === token) state.checking = false
     }
   }
 
@@ -253,17 +280,19 @@ export const useIsolationStore = defineStore('isolation', () => {
     },
   )
 
-  async function selectTarget(window: WindowInfo): Promise<void> {
+  async function selectTarget(window: WindowInfo): Promise<TargetCheck | null> {
     const state = current.value
     const seat = activeSeat.value
     state.selection = { ...state.selection, target: targetFromWindow(window) }
     if (state.view.phase === 'ended' || state.view.phase === 'failed') await dismissSeat(seat)
-    await runCheck(state)
+    return runCheck(state)
   }
 
   function clearTarget(): void {
-    selection.value = { ...selection.value, target: null }
-    check.value = null
+    const state = current.value
+    invalidateCheck(state)
+    state.selection = { ...state.selection, target: null }
+    state.check = null
   }
 
   async function selectController(slot: number | null): Promise<void> {
@@ -295,7 +324,14 @@ export const useIsolationStore = defineStore('isolation', () => {
     const state = current.value
     const seat = activeSeat.value
     const target = state.selection.target
-    if (target === null || cannotStartReason.value !== null) return
+    if (
+      state.busy ||
+      target === null ||
+      isSeatTaken(state.view) ||
+      cannotStartReason.value !== null
+    ) {
+      return
+    }
     state.busy = true
     state.actionError = null
     try {
@@ -317,9 +353,14 @@ export const useIsolationStore = defineStore('isolation', () => {
 
   async function stop(): Promise<void> {
     const state = current.value
+    const seat = activeSeat.value
+    if (state.busy) return
     state.busy = true
+    state.actionError = null
     try {
-      state.view = await call('isolation:stop', activeSeat.value)
+      state.view = await call('isolation:stop', seat)
+    } catch (error) {
+      state.actionError = errorCode(error)
     } finally {
       state.busy = false
     }
@@ -328,7 +369,11 @@ export const useIsolationStore = defineStore('isolation', () => {
   async function dismissSeat(seat: Seat): Promise<void> {
     const state = seats.value[seat]!
     state.actionError = null
-    state.view = await call('isolation:dismiss', seat)
+    try {
+      state.view = await call('isolation:dismiss', seat)
+    } catch (error) {
+      state.actionError = errorCode(error)
+    }
   }
 
   async function dismiss(): Promise<void> {

@@ -43,13 +43,14 @@ const open = defineModel<boolean>('open', { required: true })
               <DialogDescription v-if="description" class="mt-1 text-[13px] text-text-muted">
                 {{ description }}
               </DialogDescription>
+              <DialogDescription v-else class="sr-only">{{ title }}</DialogDescription>
             </div>
             <DialogClose
               v-if="dismissible"
               class="-mr-2 inline-flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-2 hover:text-text"
               :aria-label="$t('common.close')"
             >
-              <X class="size-4" />
+              <X class="size-4" aria-hidden="true" />
             </DialogClose>
           </header>
           <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-5"><slot /></div>

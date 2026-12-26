@@ -41,18 +41,18 @@ inline void Count(std::atomic<uint64_t>& counter) {
   counter.fetch_add(1, std::memory_order_relaxed);
 }
 
-// The game window, or nullptr when it is gone.
-inline HWND GameWindow() {
-  HWND hwnd = g_gameWindow.load(std::memory_order_relaxed);
-  return (hwnd != nullptr && IsWindow(hwnd)) ? hwnd : nullptr;
-}
-
 // True if `hwnd` belongs to this (the game's) process.
 inline bool IsOwnWindow(HWND hwnd) {
   if (hwnd == nullptr) return false;
   DWORD pid = 0;
   GetWindowThreadProcessId(hwnd, &pid);
   return pid == GetCurrentProcessId();
+}
+
+// The game window, or nullptr when it is gone or its handle was recycled by another process.
+inline HWND GameWindow() {
+  HWND hwnd = g_gameWindow.load(std::memory_order_relaxed);
+  return (hwnd != nullptr && IsWindow(hwnd) && IsOwnWindow(hwnd)) ? hwnd : nullptr;
 }
 
 }  // namespace inputsplit::hook

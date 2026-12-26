@@ -48,6 +48,19 @@ configuration. The helper can inject into both: for a 32-bit game it finds the g
 separate 32-bit injector process is needed. The pipe protocol has the same layout in both DLLs
 (`static_assert`s in `hook_protocol.h`).
 
+Helper-side pure modules kept free of Windows headers so the host tests can exercise them:
+`native/helper/hid_reports.h` (DualShock 3/4, DualSense and Switch Pro HID report and
+battery decoding) and `native/helper/virtual_pad_rules.h` (touchpad bounds and virtual-pad
+ownership checks).
+
+A second native shell lives in `desktop/` (WPF, .NET 9). It drives the same helper and hook
+DLLs over the same NDJSON protocol through `InputSplit.Core` (`HelperClient`,
+`IsolationSession`, `Seats.cs`, settings/profile/playtime/compatibility-history stores) and
+reads and writes the same `%APPDATA%\inputsplit\` files. The Electron app remains the main
+shell; in the WPF shell the core, app services and dashboard run on `SeatCoordinator`
+(Player 1 / Player 2 tabs when **Two players** is on, seat-aware profiles, automatic start,
+FPS overlay and controller shortcuts; `desktop/README.md`).
+
 Also built: `InputSplitProbe.exe` (and `InputSplitProbe32.exe`) — a tiny test "game" that shows
 exactly what a game sees (focus messages, `GetForegroundWindow`, XInput packets, a DirectInput
 controller, Raw Input HID records, keyboard/mouse events). It is the measurement instrument for
@@ -71,7 +84,8 @@ Low-level hooks must never outlive the thing that controls them.
 | UI (renderer) hangs or crashes | Main process is unaffected; session continues; user can still stop from tray or hotkey. | n/a |
 | Electron main exits / is killed | Helper's stdin closes → helper disables every session and exits. | < 1 s |
 | Helper crashes / is killed | The OS closes its pipe handles → hook DLL sees the broken pipe → switches every hook to pass-through and restores window procedures. | < 1 s |
-| Helper hangs | Main pings every 5 s; no answer in 5 s → main kills it → previous row. | ≤ 10 s |
+| Helper session hangs (pipe stays open) | Helper sends no `HEARTBEAT` for 5 s → hook DLL treats it as hung → switches every hook to pass-through and restores window procedures. | ≤ 6 s |
+| Helper hangs (main process) | Main pings every 5 s; no answer in 5 s → main kills it → previous rows. | ≤ 10 s |
 | Game exits | Helper's wait on the process handle fires → session ends → UI shows "Game closed". | < 1 s |
 | Hook DLL cannot apply a feature | That feature is reported `failed`; UI never shows it as active. | immediate |
 
@@ -89,7 +103,7 @@ UI            Main                       Helper                         Game (+D
 │ start ───▶ │ validate selection        │                              │
 │            │ SessionManager: checking  │                              │
 │            │ ── checkTarget(pid) ────▶ │ bitness, integrity, AppContainer,
-│            │                           │ anti-cheat (modules + game folder)
+│            │                           │ anti-cheat (modules + folder + driver services)
 │            │ ◀── blockers/warnings ─── │                              │
 │            │ (blocker → status Error,  │                              │
 │            │  human-readable reason)   │                              │
@@ -118,15 +132,22 @@ every call. Pass-through costs one atomic load.
 
 | Feature flag | Module | What it does | Origin |
 |--------------|--------|--------------|--------|
-| `ACTIVATION_SHIELD` | `activation_shield.cpp` | Subclasses **all** top-level windows of the process (re-scanned every second). Swallows `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_KILLFOCUS`, `WM_IME_SETCONTEXT(FALSE)`; lets `WM_NCACTIVATE(FALSE)` reach `DefWindowProc` but not the game. When it turns on while the game is already in the background (the user just clicked *Start* in InputSplit), it posts one `WM_ACTIVATEAPP(TRUE)` / `WM_ACTIVATE` / `WM_SETFOCUS` so an already-paused game resumes — once, not in a loop. | NoFocusLoss, fixed N1/N2 |
-| `FOCUS_SPOOF` | `focus_spoof.cpp` | `GetForegroundWindow`, `GetActiveWindow`, `GetFocus` return the game window. | NoFocusLoss + ProtoInput |
+| `ACTIVATION_SHIELD` | `activation_shield.cpp` | Subclasses **all** top-level windows of the process, including hidden and message-only windows (re-scanned every second). Swallows `WM_ACTIVATE(WA_INACTIVE)`, `WM_ACTIVATEAPP(FALSE)`, `WM_KILLFOCUS`, `WM_IME_SETCONTEXT(FALSE)`; lets `WM_NCACTIVATE(FALSE)` reach `DefWindowProc` but not the game. When it turns on while the game is already in the background (the user just clicked *Start* in InputSplit), it posts one `WM_ACTIVATEAPP(TRUE)` / `WM_ACTIVATE` / `WM_SETFOCUS` so an already-paused game resumes — once, not in a loop. `WakeGame` reads the real foreground state through the focus-spoof trampoline. While `BLOCK_MOUSE` is active it also adds `WS_EX_NOACTIVATE` to every protected top-level window (outside `g_lock`: the call may send `WM_STYLECHANGED`) and removes the bit on stop and in the fail-safe. | NoFocusLoss, fixed N1/N2 |
+| `FOCUS_SPOOF` | `focus_spoof.cpp` | `GetForegroundWindow`, `GetActiveWindow`, `GetFocus`, `GetCapture`, `WindowFromPoint` and `GetGUIThreadInfo` return the game window; `SetForegroundWindow`, `SetActiveWindow` and `SetFocus` become no-ops. Diagnostic export `InputSplitRealGetGUIThreadInfo` gives the Probe the real state through the trampoline. | NoFocusLoss + ProtoInput |
 | `XINPUT_BACKGROUND` | `xinput_bridge.cpp` | Pre-loads all XInput DLL variants and hooks them (incl. ordinal 100 `XInputGetStateEx`). `XInputEnable(FALSE)` is ignored while active. Counts calls (proof that the game reads the pad). | ProtoInput + ours |
 | `XINPUT_BACKGROUND` (best effort) | `directinput_bridge.cpp` | DirectInput 8 controllers: patches the device vtables (found through a throw-away DirectInput object) so `SetCooperativeLevel(DISCL_FOREGROUND)` becomes `DISCL_BACKGROUND` for joysticks/gamepads only (keyboard and mouse stay foreground). Devices set up earlier are switched on their next `Acquire`; a read that fails with `DIERR_INPUTLOST` re-acquires once. Restored to the game's level when isolation stops. Counts controller reads. | Ours |
 | `XINPUT_BACKGROUND` (best effort) | `rawinput_bridge.cpp` | Raw Input HID controllers (usage page 1, usages 4/5/8): adds `RIDEV_INPUTSINK` to the game's registrations (hooked `RegisterRawInputDevices`, existing ones re-registered), restores them on stop; the shield presents background `WM_INPUT` as `RIM_INPUT`. HID records the game reads are counted in `input_block.cpp`. | Ours |
-| `XINPUT_SLOT_LOCK` | `xinput_bridge.cpp` | Game user index 0 → chosen physical slot; indexes 1–3 → "not connected". | ProtoInput |
+| `XINPUT_SLOT_LOCK` | `xinput_bridge.cpp` | Game user index 0 → the chosen physical slot merged with every other connected controller (real XInput, bridged PlayStation/Switch pad, helper virtual pad): buttons OR'd, each trigger takes the stronger value, each stick follows the larger deflection (the chosen slot wins ties), vibration goes to every connected controller, and a remaining controller takes over if the chosen slot disconnects (`native/common/xinput_merge.h`). Indexes 1–3 → "not connected". Without this feature ("Any controller") controllers stay separate XInput slots. | ProtoInput + ours |
 | `BLOCK_KEYBOARD` | `input_block.cpp` | `GetAsyncKeyState`/`GetKeyState`/`GetKeyboardState` report all keys up; `WM_KEY*`/`WM_CHAR`/`WM_SYSKEY*` and keyboard `WM_INPUT` are dropped; keyboard records in `GetRawInputData`/`GetRawInputBuffer` are neutralised. | ProtoInput + ours |
-| `BLOCK_MOUSE` | `input_block.cpp` | Mouse messages dropped; `WM_MOUSEACTIVATE` → `MA_NOACTIVATEANDEAT` (a click on the TV does not steal focus); mouse raw input neutralised. | ProtoInput + ours |
-| `CURSOR_GUARD` | `cursor_guard.cpp` | `SetCursorPos` and `ClipCursor` become no-ops; `GetCursorPos` returns a frozen point at the centre of the game window. | NoFocusLoss + ProtoInput |
+| `BLOCK_MOUSE` | `input_block.cpp` | Mouse messages dropped; `WM_MOUSEACTIVATE` → `MA_NOACTIVATEANDEAT` and `WS_EX_NOACTIVATE` on the game's top-level windows while active (a click on the TV neither activates the game nor drops the other app's foreground window; see RESEARCH §4.2); mouse raw input neutralised; `GetCursorPos`, `GetCursorInfo` and `GetPhysicalCursorPos` return a point frozen at the centre of the game window. | ProtoInput + ours |
+| `CURSOR_GUARD` | `cursor_guard.cpp` | `SetCursorPos` and `ClipCursor` become no-ops. | NoFocusLoss + ProtoInput |
+
+For the `t6zm.exe` process (Call of Duty: Black Ops II Zombies), `xinput_bridge.cpp` also
+passes the gamepad state through `native/common/hold_repeat.h`: a held D-pad direction
+repeats after 350 ms (130 ms pressed, 60 ms released), and holding LB past 650 ms releases
+it for 90 ms, pulses it down for 90 ms, releases again for 90 ms, then reports LB held
+until the physical release. Both are pure time-stepped filters (`StepDpadRepeat`,
+`StepShoulderHoldMarker`) covered by `native/tests/test_main.cpp`.
 
 API detection (reported in HELLO/STATUS, refreshed every second): XInput, DirectInput 8,
 Windows.Gaming.Input, GameInput, SDL2, SDL3, Unity, Steam API.
@@ -162,11 +183,32 @@ infers success.
 
 `SeatsService` (`src/main/services/seats-service.ts`) runs one `IsolationService` per
 seat (player 1, player 2); each seat ignores helper events for the other seat's session id,
-so the helper and the hook DLL need nothing new. Two sessions may run only on two different
-controller slots with the slot lock on (`src/shared/seats.ts`): without the lock both games
-would read every controller. The same rule disables Start in the UI and refuses the start in
-main. Play, automatic start and the tray take the first free seat; the controller shortcut
-stops the seat locked to the pressing controller.
+so the helper and the hook DLL need nothing new. Seat 0 is always usable; seat 1 only while
+**Settings → Controller → Two players** is on (default off), and `SeatsService.start()`
+refuses seat 1 with `forbidden` otherwise. `seatConflict` (`src/shared/seats.ts`) refuses
+against any other taken seat: `sameGame` (same pid), `controllerShared` (either game reads
+every controller — no slot lock or `xinputBackground` off) and `controllerInUse` (same
+locked slot). The same rules disable Start in the UI and refuse the start in main. Play,
+automatic start and the tray take the first free seat; pressing **Play** on a profile whose
+game is already isolated starts a second copy on the other seat with a free controller slot
+and display (`automation-service.ts`, `placeSecondCopy`). The controller shortcut stops
+the seat locked to the pressing controller.
+
+The WPF shell has the same rules in `desktop/src/InputSplit.Core/Seats.cs`
+(`SeatRules`, `SeatCoordinator` over one `IsolationSession` per seat sharing one
+`HelperClient`). Its app services and Dashboard use `SeatCoordinator`: Player 1 / Player 2
+seat tabs (shown while **Two players** is on or the second seat still holds a game), seat
+conflicts in `CannotStartReason`, profiles applying to the free seat, automatic start
+picking the first free seat, per-seat FPS overlay, tray stop-all and controller shortcuts
+that stop the seat locked to the pressing controller.
+
+Reliability guards around sessions and storage in the Electron main process: each store
+(`Mutex`, §7.1) serializes its writes; a stop issued while a seat is still checking or starting cancels
+the pending run; finish/end handling is single-shot; the overlay close handler is
+generation-guarded so a late close from a replaced window cannot clear the new readout;
+`HelperClient` serializes starts and stops and surfaces spawn errors; `ShutdownGuard`
+(`src/main/shutdown-guard.ts`) runs the asynchronous quit sequence once when several quit
+events arrive.
 
 ## 7. Contracts
 
@@ -177,12 +219,17 @@ stops the seat locked to the pressing controller.
   turns failures into `ApiError` with the original `code`.
 - Values the renderer needs at runtime (defaults, constants) live in `src/shared/defaults.ts`
   so the UI bundle does not include Zod.
-
+- Settings, profiles, playtime and compatibility history each serialize their writes through
+  a `Mutex` (`src/main/util/mutex.ts`), so overlapping saves in one store run in call order
+  and a failed save does not block the ones behind it.
 - Every channel is declared once with a Zod schema for its input and output.
 - `preload` exposes exactly these functions on `window.inputsplit`; there is no generic
   `ipcRenderer` access.
-- Main checks that the sender is our own top-level frame (`file://` app origin or the dev
-  server URL) and parses the payload with the schema before doing anything.
+- Main checks that the sender is our own top-level frame: the dev server origin during
+  development, and in packaged builds only the bundled `out/renderer/index.html` file (not
+  any other `file://` page); navigation and redirects elsewhere are blocked, webviews and
+  `window.open` are denied, every permission request is refused, and the payload is parsed
+  with the schema before anything runs.
 - Paths chosen by the user go through `dialog.showOpenDialog` in main, never typed in the
   renderer; executables are re-validated (`.exe`, exists, is a file).
 
@@ -191,22 +238,29 @@ stops the seat locked to the pressing controller.
 NDJSON over stdio. Requests `{"id":1,"method":"listWindows","params":{}}`, responses
 `{"id":1,"result":…}` or `{"id":1,"error":{"code":"…","message":"…"}}`, events
 `{"event":"sessionStatus","data":…}`. Main validates every helper message with Zod
-(version skew shows up as a clear error, not as `undefined` in the UI).
+(version skew shows up as a clear error, not as `undefined` in the UI). Event names are
+checked as own properties of the schema, so prototype keys are rejected as unknown events.
 
-Methods: `hello`, `listWindows`, `listControllers`, `listDisplays`, `checkTarget`,
-`startIsolation`, `stopIsolation`, `moveWindow`, `routeAudio`, `startControllerTest`,
-`stopControllerTest`, `setEmergencyHotkey`, `setGamepadHotkey`, `setOverlayHotkey`,
-`setFrameStats`, `windowMonitor`, `rumble`, `ping`, `shutdown`.
-Events: `controllersChanged`, `controllerState`, `displaysChanged`, `sessionStatus`,
-`sessionEnded`, `emergencyStop`, `gamepadHotkey`, `overlayHotkey`, `log`.
+Methods (28 in `helperMethods`, plus stdio-only `shutdown`): `hello`, `ping`, `listWindows`,
+`listControllers`, `setPadBridge`, `listVirtualPads`, `createVirtualPad`, `updateVirtualPad`,
+`destroyVirtualPad`, `listDisplays`, `findProcesses`, `startControllerTest`, `stopControllerTest`,
+`measurePollingRate`, `checkTarget`, `startIsolation`, `updateIsolation`, `stopIsolation`,
+`setTuning`, `setFrameStats`, `windowMonitor`, `moveWindow`, `routeAudio`, `restoreWindowRect`,
+`setEmergencyHotkey`, `setGamepadHotkey`, `setOverlayHotkey`, `rumble`, `shutdown`.
+Events: `ready`, `log`, `controllersChanged`, `controllerState`, `pollingRate`, `displaysChanged`,
+`sessionStatus`, `sessionEnded`, `emergencyStop`, `gamepadHotkey`, `overlayHotkey`.
+The virtual-pad methods are also exposed over the control pipe (`docs/PAD_BRIDGE.md`).
 
 The controller shortcut is polled by the helper's controller thread (only connected slots,
-every 50 ms while enabled). The helper only reports the held combination; deciding what to
-start or stop happens in the main process (`AutomationService`).
+every 16 ms while enabled): hold LB + RB, then tap View (`gamepadHotkey`) or Menu
+(`overlayHotkey`). A tap only fires when the chord was already held on the previous poll, so
+pressing all three at once or holding the tap before the bumpers does not trigger. The helper
+only reports the combination; deciding what to start or stop happens in the main process
+(`AutomationService`).
 
 ### FPS and input-latency overlay
 
-LB + RB + Menu (held 1 s, `overlayHotkey`) toggles a readout for the pressing player's game
+LB + RB, then Menu (`overlayHotkey`), toggles a readout for the pressing player's game
 (`OverlayService`). Main sends `setFrameStats`; the helper forwards `FRAME_STATS` to the DLL,
 which on first use hooks the game's Present calls (`frame_stats.cpp`: DXGI and Direct3D 9
 found through throw-away devices on a hidden window, `wglSwapBuffers`, and the exported
@@ -217,19 +271,29 @@ which software cannot see. `STATUS` carries cumulative counters and the DLL's cl
 turns two consecutive statuses into FPS and averages (`src/shared/frame-stats.ts`). The
 readout is a click-through, non-focusable, always-on-top window in the corner of the
 monitor that shows the game window (`windowMonitor`), so it does not appear over a game in
-exclusive fullscreen.
+exclusive fullscreen. `OverlayService` generation-guards window close events so a late close
+from a replaced window cannot clear a new readout.
 
 ### 7.3 Helper ↔ Hook DLL (`native/common/hook_protocol.h`)
 
 Fixed-size, versioned binary structs over a message-mode named pipe (no JSON parser inside
-the game). Messages: `HELLO`, `CONFIGURE`, `DISABLE`, `STATUS`, `LOG`, `FRAME_STATS`. The DLL uses
-overlapped I/O on one worker thread: it waits for commands and sends `STATUS` every second.
+the game). Messages: `HELLO`, `CONFIGURE`, `DISABLE`, `STATUS`, `LOG`, `FRAME_STATS`, `TUNING`,
+`HEARTBEAT`. Before sending `HELLO`, the DLL checks that the pipe server is
+`inputsplit-helper.exe`. The DLL uses overlapped I/O on one worker thread: it handles commands
+and sends `STATUS` every second. The helper sends a `HEARTBEAT` after one second without other
+traffic; five seconds without any valid helper message makes the DLL disable everything (see
+the fail-safe chain).
 
 ## 8. Safety rules enforced in native code (not only in the UI)
 
-- Refuse: anti-cheat detected (modules in the process, or anti-cheat files in the game
-  folder), ARM64 target (no matching DLL), elevated target while we are not elevated,
+- Refuse: anti-cheat detected (modules in the process, anti-cheat files in the game folder,
+  or a running anti-cheat kernel driver service tied to the target by product-specific hints
+  in its path, executable name or loaded modules), ARM64 target (no matching DLL), elevated
+  target while we are not elevated,
   AppContainer / protected process, system processes (`%WINDIR%`), InputSplit itself.
+- A running anti-cheat driver service that is not tied to the target (for example an
+  always-on driver such as Riot Vanguard) does not block unrelated games. The helper reports
+  it as an `antiCheatService` warning instead of a blocker.
 - Anti-cheat refusal is a user setting (Settings → Safety, on by default). When it is off,
   the app passes `allowAntiCheat` to `checkTarget` / `startIsolation`, the helper reports the
   anti-cheat as a warning instead of a blocker, and the main process asks the user to accept
@@ -239,6 +303,10 @@ overlapped I/O on one worker thread: it waits for commands and sends `STATUS` ev
 - Emergency hotkey uses `RegisterHotKey` (does not see or block any other keys).
 - No administrator rights requested. No display configuration changes; moving a game
   window is an explicit user action and the previous position is restored on stop.
+- Elevation is not blocked, only never requested. An elevated InputSplit loads the unsigned
+  helper and hook DLLs next to it with those elevated rights; for a per-user install that
+  folder is writable by the user. Elevated runs are only as trustworthy as that folder, so
+  run them from an administrator-managed location.
 - Diagnostics contain process names, window titles and API flags only — no keystrokes, no
   file contents. Logs stay local.
 
@@ -257,19 +325,25 @@ Measurements are a Phase 5 task (`docs/TESTING.md`).
 
 ```
 native/                 C++ (CMake)
-  common/               hook_protocol.h, version.h — shared by helper and DLL
+  common/               hook_protocol.h, version.h, xinput_merge.h, hold_repeat.h
   hook/                 InputSplitHook64.dll / InputSplitHook32.dll
-  helper/               inputsplit-helper.exe
+  helper/               inputsplit-helper.exe, hid_reports.h, virtual_pad_rules.h
   probe/                InputSplitProbe.exe (test game)
+  tests/                inputsplit-native-tests.exe (host-side pure-logic tests)
   cmake/                MinGW toolchains (64-bit and 32-bit) for Linux cross-compilation
 src/
-  shared/               domain types, IPC contract, status logic (no Electron/Node imports)
+  shared/               domain types, IPC contract, status logic, seat rules (no Electron/Node imports)
   main/                 Electron main process
     native/             helper client, protocol schemas, dev-only simulated backend
-    services/           settings, profiles, session manager, logger, icons
+    services/           settings, profiles, seats, session manager, automation, overlay, updater
     ipc/                handler registration
+    util/               mutex, emitter
   preload/              contextBridge API
   renderer/             Vue 3 app (components, views, stores, i18n)
+desktop/                WPF .NET 9 shell: InputSplit.Core, InputSplit.App, Smoke and Tests
+packaging/              winget manifests; bucket/ = Scoop manifest
+scripts/                native build, release version/manifests, licenses, PoC helpers
+site/                   static website (English and Russian)
 docs/                   research, architecture, roadmap, testing, compatibility
 ```
 

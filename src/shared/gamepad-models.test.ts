@@ -70,4 +70,80 @@ describe('resolveModels with the pad bridge', () => {
     expect(result[0]!.model).toBe('generic')
     expect(result[0]!.doubled).toBeUndefined()
   })
+
+  it('keeps pads the helper already merged into a slot out of translator matching', () => {
+    const result = resolveModels(
+      [
+        {
+          ...pad(0, 0x045e, 0x02ea),
+          bridged: true,
+          virtual: true,
+          name: 'Agent pad',
+          ownerPid: 4321,
+        },
+        { ...pad(1, 0x054c, 0x0ce6), bridged: true },
+        pad(2, 0x045e, 0x028e),
+      ],
+      [{ vendorId: 0x054c, productId: 0x09cc }],
+      [
+        {
+          slot: 0,
+          vendorId: 0x045e,
+          productId: 0x02ea,
+          virtual: true,
+          connected: true,
+          name: 'Agent pad',
+          ownerPid: 4321,
+        },
+        { slot: 1, vendorId: 0x054c, productId: 0x0ce6, virtual: false, connected: true },
+      ],
+    )
+    expect(result[0]).toMatchObject({
+      connected: true,
+      model: 'xbox',
+      bridged: true,
+      virtual: true,
+      name: 'Agent pad',
+      ownerPid: 4321,
+    })
+    expect(result[0]!.doubled).toBeUndefined()
+    expect(result[1]).toMatchObject({ connected: true, model: 'dualsense', bridged: true })
+    expect(result[1]!.doubled).toBeUndefined()
+    // Slot 2 is a real translator slot and still matches the remaining HID pad.
+    expect(result[2]).toMatchObject({ model: 'dualshock4', doubled: true })
+  })
+
+  it('carries virtual pad metadata through the old-helper synthesis path', () => {
+    const empty = { ...pad(3, null, null), connected: false }
+    const result = resolveModels(
+      [empty],
+      [],
+      [
+        {
+          slot: 3,
+          vendorId: 0x045e,
+          productId: 0x02ea,
+          virtual: true,
+          connected: true,
+          name: 'Bot',
+          ownerPid: 77,
+          wireless: false,
+          touchpad: true,
+          battery: { type: 'wired', level: 'full' },
+        },
+      ],
+    )
+    expect(result[0]).toMatchObject({
+      connected: true,
+      kind: 'gamepad',
+      model: 'xbox',
+      bridged: true,
+      virtual: true,
+      name: 'Bot',
+      ownerPid: 77,
+      wireless: false,
+      touchpad: true,
+      battery: { type: 'wired', level: 'full' },
+    })
+  })
 })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FEATURES, type FrameStats, type Rect, type Seat } from '@shared/domain'
 import { FakeBackend, sessionStatus } from '../native/__fixtures__/fake-backend'
 import { mainTexts } from '../i18n'
@@ -128,6 +128,57 @@ describe('OverlayService', () => {
       method: 'setFrameStats',
       params: { sessionId: 7, enabled: false },
     })
+    expect(screen.shown.has(0)).toBe(false)
+  })
+
+  it('stays off when closeAll runs while the overlay is turning on', async () => {
+    const { overlay, backend, screen, start } = await setup()
+    await start()
+    backend.events.emit({ name: 'sessionStatus', data: sessionStatus({ gameWindow: 99 }) })
+    let release!: () => void
+    backend.handlers.setFrameStats = (p) => {
+      if (!(p as { enabled: boolean }).enabled) return {}
+      return new Promise((resolve) => {
+        release = () => resolve({})
+      })
+    }
+    const toggling = overlay.toggle(0)
+    await vi.waitFor(() =>
+      expect(
+        backend.calls.some(
+          (c) => c.method === 'setFrameStats' && (c.params as { enabled: boolean }).enabled,
+        ),
+      ).toBe(true),
+    )
+    overlay.closeAll()
+    release()
+    expect(await toggling).toBe('nothing')
+    expect(overlay.isOn(0)).toBe(false)
+    expect(screen.shown.has(0)).toBe(false)
+    // The cancelled turn-on must switch the helper's frame counter back off.
+    expect(backend.calls.at(-1)).toEqual({
+      method: 'setFrameStats',
+      params: { sessionId: 7, enabled: false },
+    })
+  })
+
+  it('does not show the overlay when the session ends while its screen is looked up', async () => {
+    const { overlay, backend, seats, screen, start } = await setup()
+    await start()
+    backend.events.emit({ name: 'sessionStatus', data: sessionStatus({ gameWindow: 99 }) })
+    let release!: () => void
+    backend.handlers.windowMonitor = () =>
+      new Promise((resolve) => {
+        release = () => resolve({ bounds: { x: 1920, y: 0, width: 3840, height: 2160 } })
+      })
+    const toggling = overlay.toggle(0)
+    await vi.waitFor(() =>
+      expect(backend.calls.some((c) => c.method === 'windowMonitor')).toBe(true),
+    )
+    await seats.stop(0)
+    release()
+    expect(await toggling).toBe('nothing')
+    expect(overlay.isOn(0)).toBe(false)
     expect(screen.shown.has(0)).toBe(false)
   })
 

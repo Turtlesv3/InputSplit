@@ -57,34 +57,42 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "How do I keep a game running when I Alt+Tab?",
+            "name": "Does it work with online games?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Add the game to InputSplit and press Start isolation. The game is never told that another window became active, so it does not pause or mute."
+              "text": "InputSplit is meant for single-player and offline games. Games protected by anti-cheat (Easy Anti-Cheat, BattlEye, Vanguard and others) are refused by default. You can turn this protection off in Settings \u2192 Safety at your own risk: InputSplit then warns you before every online or anti-cheat game that the game may ban your account. InputSplit never tries to hide from an anti-cheat."
             }
           },
           {
             "@type": "Question",
-            "name": "How do I use a controller in a game that is not the focused window?",
+            "name": "Which controllers work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "InputSplit keeps XInput enabled inside the chosen game, so the game keeps reading its controller while another window has focus. Use Borderless Windowed mode."
+              "text": "Xbox controllers and other XInput gamepads, as well as DirectInput and HID gamepads. Games that read controllers only through Windows.Gaming.Input or GameInput get limited support, and InputSplit tells you when that happens."
             }
           },
           {
             "@type": "Question",
-            "name": "Can two people use one Windows PC at the same time, one gaming and one working?",
+            "name": "Does it change anything in Windows?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. One person plays on the TV with a gamepad, the other uses the monitors with the keyboard and mouse. The game cannot see the keyboard and mouse."
+              "text": "Almost nothing. There are no global keyboard hooks and no display or input-device changes. While a game is isolated, InputSplit temporarily turns off the Xbox button's Game Bar shortcut in your user settings (restored on Stop, even after a crash) and may switch only that game's sound to the TV's speakers (also restored). Optionally, Start with Windows adds a login entry you control."
             }
           },
           {
             "@type": "Question",
-            "name": "Does InputSplit work with online games?",
+            "name": "Why does Windows or my antivirus warn about it?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "It is meant for single-player and offline games. Games with anti-cheat are refused by default; you can turn that protection off in Settings at your own risk, and InputSplit then warns about a possible ban before every such game."
+              "text": "The installer is not code-signed yet, and InputSplit loads a small component into the game, which some antivirus software flags. If you downloaded it from the official GitHub release, click More info, then Run anyway."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it collect any data?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. There are no accounts, ads or analytics. It only checks GitHub for updates, and you can turn that off."
             }
           }
         ]
@@ -104,7 +112,7 @@
     <header class="top">
       <div class="wrap">
         <a class="brand" href="./"><img src="assets/icon.png" alt="" />InputSplit</a>
-        <nav>
+        <nav aria-label="Main">
           <a href="#features">Features</a>
           <a href="#how">How it works</a>
           <a href="#faq">FAQ</a>
@@ -148,7 +156,7 @@
               <svg class="i"><use href="assets/icons.svg#check" /></svg>MIT license
             </li>
             <li>
-              <svg class="i"><use href="assets/icons.svg#check" /></svg>11 languages
+              <svg class="i"><use href="assets/icons.svg#check" /></svg>64-bit and 32-bit games
             </li>
             <li>
               <svg class="i"><use href="assets/icons.svg#check" /></svg>No administrator rights
@@ -331,8 +339,9 @@
               </div>
               <h3>Any gamepad, locked to its game</h3>
               <p>
-                The controller you pick becomes the game's player 1, and the game ignores every
-                other pad. Test the buttons and sticks right in the app.
+                The controller you pick becomes the game's player 1. Every other connected
+                controller also drives player 1, or pick Any controller to keep them separate. Test
+                the buttons and sticks right in the app.
               </p>
               <ul class="ticks">
                 <li>
@@ -436,8 +445,8 @@
               </div>
               <h3>FPS and input latency, right on the TV</h3>
               <p>
-                Hold <kbd>LB</kbd> + <kbd>RB</kbd> + <kbd>Menu</kbd> for a second during a game to
-                show or hide a small readout in the corner of the game's screen.
+                Hold <kbd>LB</kbd> + <kbd>RB</kbd>, then tap <kbd>Menu</kbd> during a game to show
+                or hide a small readout in the corner of the game's screen.
               </p>
               <ul class="ticks">
                 <li>
@@ -480,7 +489,7 @@
                     <div class="row"><span class="l">Screen</span><span>60 Hz</span></div>
                     <div class="osd-note">PC only: controller, cable and TV delay not included</div>
                   </div>
-                  <div class="combo"><kbd>LB</kbd>+<kbd>RB</kbd>+<kbd>Menu</kbd></div>
+                  <div class="combo"><kbd>LB</kbd>+<kbd>RB</kbd> → <kbd>Menu</kbd></div>
                 </div>
               </div>
               <div class="float bl">
@@ -502,7 +511,7 @@
               </div>
               <h3>Two players, two games</h3>
               <p>
-                Turn on Two players and isolate two games at once, each locked to its own
+                Turn on Two players in Settings and isolate two games at once, each with its own
                 controller. Great for two screens and two gamepads on one PC.
               </p>
               <ul class="ticks">
@@ -545,7 +554,8 @@
               <h3>Safe by default</h3>
               <p>
                 InputSplit only touches the game you choose, and everything is undone when you press
-                Stop. Nothing in Windows is changed.
+                Stop. While isolated, it briefly turns off the Xbox button's Game Bar shortcut in
+                your user settings and restores it afterwards.
               </p>
               <ul class="ticks">
                 <li>
@@ -592,66 +602,74 @@
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#gamepad-2" /></svg>
               </div>
-              <h4>Start from the couch</h4>
+              <h3>Start from the couch</h3>
               <p>
-                Hold <kbd>LB</kbd> + <kbd>RB</kbd> + <kbd>View</kbd> for 2 seconds to start or stop.
-                The controller vibrates to confirm.
+                Hold <kbd>LB</kbd> + <kbd>RB</kbd>, then tap <kbd>View</kbd> to start or stop. The
+                controller vibrates to confirm.
               </p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#bookmark" /></svg>
               </div>
-              <h4>Profiles</h4>
+              <h3>Profiles</h3>
               <p>Save a game with its controller and screen, then start it in one click.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#clock" /></svg>
               </div>
-              <h4>Play time</h4>
+              <h3>Play time</h3>
               <p>Each profile shows how long the game has been played.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#hard-drive-download" /></svg>
               </div>
-              <h4>Backup</h4>
+              <h3>Backup</h3>
               <p>Move profiles, settings and play time to another PC with one file.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#sun-moon" /></svg>
               </div>
-              <h4>Dark and light</h4>
+              <h3>Dark and light</h3>
               <p>A clean interface in a dark or light theme, or follow Windows.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
-                <svg class="i"><use href="assets/icons.svg#languages" /></svg>
+                <svg class="i"><use href="assets/icons.svg#gamepad-2" /></svg>
               </div>
-              <h4>11 languages</h4>
-              <p>Uses your Windows language by default. Change it any time in Settings.</p>
+              <h3>Controller as keyboard</h3>
+              <p>
+                For games without gamepad support: buttons, triggers and the left stick press keys
+                inside the game, while the shared keyboard stays blocked. Works in games that read
+                keys from window messages; games that read the keyboard through Raw Input or
+                DirectInput won't see them.
+              </p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#refresh-cw" /></svg>
               </div>
-              <h4>Automatic updates</h4>
-              <p>New versions install themselves. You can turn that off.</p>
+              <h3>Automatic updates</h3>
+              <p>
+                New versions download in the background and install when you restart InputSplit. You
+                can turn that off.
+              </p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#bug" /></svg>
               </div>
-              <h4>Report a problem</h4>
+              <h3>Report a problem</h3>
               <p>One button saves a diagnostics report and opens a GitHub issue for you.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#bell" /></svg>
               </div>
-              <h4>Warnings on the TV</h4>
+              <h3>Warnings on the TV</h3>
               <p>
                 The player sees it on their screen when the controller disconnects or its battery
                 runs low.
@@ -661,14 +679,14 @@
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#eye-off" /></svg>
               </div>
-              <h4>No Game Bar pop-ups</h4>
+              <h3>No Game Bar pop-ups</h3>
               <p>The Xbox button doesn't open Game Bar over the game while it is isolated.</p>
             </div>
             <div class="tile reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#zap" /></svg>
               </div>
-              <h4>Double input check</h4>
+              <h3>Double input check</h3>
               <p>
                 Spots when Steam Input, DS4Windows and the like make a controller press twice, and
                 says what to turn off.
@@ -678,7 +696,7 @@
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#activity" /></svg>
               </div>
-              <h4>Polling rate</h4>
+              <h3>Polling rate</h3>
               <p>Measures how many updates per second your controller sends.</p>
             </div>
           </div>
@@ -696,24 +714,23 @@
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#library" /></svg>
               </div>
-              <h4>Pick the game</h4>
+              <h3>Pick the game</h3>
               <p>Add it from your Steam, Epic or GOG library, or pick its .exe.</p>
             </li>
             <li class="reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#gamepad-2" /></svg>
               </div>
-              <h4>Pick the controller</h4>
+              <h3>Pick the controller</h3>
               <p>It becomes the game's player 1. Optionally pick the TV too.</p>
             </li>
             <li class="reveal">
               <div class="ico">
                 <svg class="i"><use href="assets/icons.svg#play" /></svg>
               </div>
-              <h4>Press Start isolation</h4>
+              <h3>Press Start isolation</h3>
               <p>
-                Or hold <kbd>LB</kbd> + <kbd>RB</kbd> + <kbd>View</kbd> on the controller for 2
-                seconds.
+                Or hold <kbd>LB</kbd> + <kbd>RB</kbd>, then tap <kbd>View</kbd> on the controller.
               </p>
             </li>
           </ol>
@@ -896,8 +913,11 @@
                 </svg>
               </summary>
               <p>
-                No. There are no global keyboard hooks and no system settings changes. Everything
-                happens inside the chosen game and is undone when you press Stop.
+                Almost nothing. There are no global keyboard hooks and no display or input-device
+                changes. While a game is isolated, InputSplit temporarily turns off the Xbox
+                button's Game Bar shortcut in your user settings (restored on Stop, even after a
+                crash) and may switch only that game's sound to the TV's speakers (also restored).
+                Optionally, "Start with Windows" adds a login entry you control.
               </p>
             </details>
             <details class="reveal">
@@ -947,7 +967,7 @@
     <footer>
       <div class="wrap">
         <span>InputSplit is free and open source under the MIT license.</span>
-        <nav>
+        <nav aria-label="Footer">
           <a href="https://github.com/narkotrxll/InputSplit">GitHub</a>
           <a href="https://github.com/narkotrxll/InputSplit/issues">Report a problem</a>
           <a href="https://github.com/narkotrxll/InputSplit/releases">Releases</a>

@@ -20,7 +20,18 @@ const api = {
     if (!invokeChannels.has(channel)) {
       return { ok: false, error: { code: 'forbidden', message: `Unknown channel ${channel}` } }
     }
-    return (await ipcRenderer.invoke(channel, input)) as Result
+    try {
+      return (await ipcRenderer.invoke(channel, input)) as Result
+    } catch (error) {
+      // Keep the bridge contract even if the channel itself fails or is missing.
+      return {
+        ok: false,
+        error: {
+          code: 'internalError',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      }
+    }
   },
   on(channel: string, listener: (payload: unknown) => void): () => void {
     if (!eventChannels.has(channel)) throw new Error(`Unknown event ${channel}`)

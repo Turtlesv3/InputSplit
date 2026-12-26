@@ -79,7 +79,7 @@ in the target).
 | N5 | `FreeLibrary` while another game thread is inside a detour can crash the game. | We never unload; we switch hooks to pass-through (§ARCHITECTURE). |
 | N6 | No control channel and no fail-safe: if the GUI dies, the DLL stays active forever. | Need a dead-man switch. |
 | N7 | No anti-cheat detection. | Must refuse protected games. |
-| N8 | Clicking the game window still activates it and sends clicks into the game. | Must handle `WM_MOUSEACTIVATE` and mouse messages. |
+| N8 | Clicking the game window still activates it and sends clicks into the game. | Must handle `WM_MOUSEACTIVATE` and mouse messages, and mark the windows `WS_EX_NOACTIVATE` so a click does not drop the other app's foreground window (§4.2). |
 
 ### 1.7 Verdict
 
@@ -233,7 +233,7 @@ comment, and ProtoInput's MIT notice is kept in `THIRD_PARTY_NOTICES.md`.
 | **XInput** `XInputGetState` | Win32 docs mark `XInputEnable` deprecated on Windows 10+ "as game controller input is automatically enabled/disabled by the system based on the application window focus" **[docs]**. Multiple projects report that `XInputGetState` nevertheless returns live data in background **[reported]**; NoFocusLoss relies on this. | Probe experiment E1 measures it without any hooks. Hook `XInputEnable` so the game cannot disable itself; remap user index to the chosen slot. | **[to verify]** — the single most important measurement |
 | Raw Input (`WM_INPUT`) | Delivered to the foreground app only, unless the game registered with `RIDEV_INPUTSINK` / `RIDEV_EXINPUTSINK`. | Drop keyboard/mouse `WM_INPUT` in the subclass; neutralise keyboard/mouse records in `GetRawInputData` / `GetRawInputBuffer`. HID gamepads: add `RIDEV_INPUTSINK` to the game's controller registrations (usage page 1, usages 4/5/8) and present background `WM_INPUT` as `RIM_INPUT`. | Implemented, **[to verify]** |
 | `GetAsyncKeyState` / `GetKeyState` / `GetKeyboardState` | `GetAsyncKeyState` reflects the global physical key state → leaks the other user's typing to a game that thinks it is focused. | Hook; report all keys up (ProtoInput technique). | Implemented |
-| Window input messages (`WM_KEY*`, `WM_CHAR`, `WM_MOUSE*`) | Keyboard goes to the focused window only; mouse messages go to the window under the cursor (so moving the mouse across the TV feeds the game). | Filter in subclass and in `Get/PeekMessage`; answer `WM_MOUSEACTIVATE` with `MA_NOACTIVATEANDEAT`. | Implemented |
+| Window input messages (`WM_KEY*`, `WM_CHAR`, `WM_MOUSE*`) | Keyboard goes to the focused window only; mouse messages go to the window under the cursor (so moving the mouse across the TV feeds the game). Clicking an inactive window first deactivates the current foreground window, then asks the clicked window via `WM_MOUSEACTIVATE` — refusing there leaves the desktop with no foreground window, which freezes some games (§4.2). | Filter in subclass and in `Get/PeekMessage`; answer `WM_MOUSEACTIVATE` with `MA_NOACTIVATEANDEAT`; set `WS_EX_NOACTIVATE` on the game's top-level windows while the mouse block is active and restore the style on stop / fail-safe. | Implemented |
 | Cursor APIs (`SetCursorPos`, `ClipCursor`, `GetCursorPos`) | A "focused" game re-centres or confines the *shared* cursor. | `SetCursorPos`/`ClipCursor` → no-op; `GetCursorPos` → frozen position inside the game window. | Implemented |
 | DirectInput 8 | `DISCL_FOREGROUND` devices are unacquired when the window is not foreground → keyboard/mouse naturally isolated, **but DirectInput gamepads also stop**. | COM vtable patch of `SetCooperativeLevel` / `Acquire` / `GetDeviceState` / `GetDeviceData`: `DISCL_BACKGROUND` for game controllers only, re-acquire once after a lost device. | Implemented, **[to verify]** |
 | Windows.Gaming.Input | "A Windows application must have focus to receive input from a controller" (quoted from the namespace remarks in a Unity issue tracker entry) **[docs/reported]**. | Detect module, report *Limited Support*. | Not supported |
@@ -274,6 +274,30 @@ a GameInput game on real Windows. Until then InputSplit keeps the safe behaviour
 pin the interface IDs and `SetFocusPolicy` index per version from the GameInput headers, add a
 GameInput reader to the Probe, and check on Windows whether one `SetFocusPolicy` call on a
 fresh instance changes the game's input.
+
+### 4.2 Click activation: why `MA_NOACTIVATEANDEAT` alone is not enough
+
+Measured on Black Ops II (borderless fullscreen, Windows 11, 17 Dec 2026) with a 5 ms
+foreground/CPU trace. Windows deactivates the current foreground window *before* it sends
+`WM_MOUSEACTIVATE` to the window that was clicked. When the shield answered
+`MA_NOACTIVATEANDEAT`, the other app had already been deactivated and the game refused to
+take over, so `GetForegroundWindow()` and the GUI thread's active window became NULL for as
+long as the user kept clicking or holding the mouse on the game. In that state the game's
+CPU time dropped to nearly zero and it froze until another window was clicked. Clicking the
+other app only produced a transient 3 ms NULL, because that window does accept activation.
+
+A top-level window with `WS_EX_NOACTIVATE` is never picked as a click-activation target in
+the first place: the shell leaves the foreground window alone (the on-screen keyboard uses
+the same style so that tapping it does not remove focus from the edit control).
+`SetWindowLongPtr(GWL_EXSTYLE)` applies the style to an existing window; the call may send
+`WM_STYLECHANGING`/`WM_STYLECHANGED` to the window procedure, so it must run outside the
+shield's lock.
+
+InputSplit therefore sets `WS_EX_NOACTIVATE` on the game's top-level windows while
+`BLOCK_MOUSE` is active and clears the bit again on stop and in the fail-safe. The
+`WM_MOUSEACTIVATE` answer stays as a second line of defence. Known limit: if another
+process calls `SetForegroundWindow` on the game window, the game does become foreground;
+the shield still hides the deactivation of the other app from the game.
 
 ---
 

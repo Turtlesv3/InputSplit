@@ -2,18 +2,22 @@
 //
 // Lifecycle:
 //   1. Connect to \\.\pipe\InputSplit.Hook.<our pid> (the helper created it before
-//      injecting us). Give up after a few seconds.
-//   2. Send HELLO, then loop: wait up to one second for a command; on timeout, re-scan
-//      windows and send STATUS (plus queued log lines).
-//   3. If the pipe breaks for ANY reason (helper exited, crashed, was killed), disable
-//      every feature immediately and end the thread. The game is back to normal.
+//      injecting us), checking that the pipe server is inputsplit-helper.exe. Give up
+//      after a few seconds.
+//   2. Send HELLO, then loop: handle commands and heartbeats from the helper, re-scan
+//      windows and send STATUS (plus queued log lines) about once per second.
+//   3. If the pipe breaks for ANY reason (helper exited, crashed, was killed) or the
+//      helper stops sending messages (hung), disable every feature immediately and end
+//      the thread. The game is back to normal.
 //
 // Overlapped (asynchronous) I/O is used because a plain blocking ReadFile would also block
 // our own WriteFile calls on the same handle.
 #include "pipe_client.h"
 
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 
 #include "../common/hook_protocol.h"
 #include "../common/version.h"
@@ -25,7 +29,50 @@
 namespace inputsplit::hook {
 namespace {
 
-std::atomic<bool> g_workerRunning{false};
+// One worker at a time. A helper restart injects again while the old worker may still be
+// winding down, so StartWorker() signals the old worker, waits for its fail-safe (DisableAll)
+// to finish, and only then starts the replacement.
+std::mutex g_workerMutex;
+std::condition_variable g_workerExited;
+bool g_workerActive = false;
+std::atomic<bool> g_workerStopping{false};
+HANDLE g_stopEvent = nullptr;  // auto-reset; set by StartWorker to end the running worker
+constexpr ULONGLONG kHelperTimeoutMs = 5000;
+
+bool IsExpectedPipeServer(HANDLE pipe) {
+  ULONG serverPid = 0;
+  if (!GetNamedPipeServerProcessId(pipe, &serverPid)) {
+    Log(LogLevel::Warn, "Could not identify the pipe server (error %lu)", GetLastError());
+    return false;
+  }
+  HANDLE server = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, serverPid);
+  if (server == nullptr) {
+    DWORD error = GetLastError();
+    if (error == ERROR_ACCESS_DENIED) {
+      // An elevated helper cannot be queried from a non-elevated game process.
+      Log(LogLevel::Warn, "Pipe server process %lu cannot be inspected; accepting", serverPid);
+      return true;
+    }
+    Log(LogLevel::Error, "Could not open pipe server process %lu (error %lu)", serverPid, error);
+    return false;
+  }
+  wchar_t image[MAX_PATH];
+  DWORD length = MAX_PATH;
+  BOOL ok = QueryFullProcessImageNameW(server, 0, image, &length);
+  DWORD error = GetLastError();
+  CloseHandle(server);
+  if (!ok) {
+    Log(LogLevel::Warn, "Could not read the pipe server image (error %lu)", error);
+    return false;
+  }
+  const wchar_t* base = image;
+  for (const wchar_t* p = image; *p != L'\0'; ++p) {
+    if (*p == L'\\' || *p == L'/') base = p + 1;
+  }
+  if (CompareStringOrdinal(base, -1, L"inputsplit-helper.exe", -1, TRUE) == CSTR_EQUAL) return true;
+  Log(LogLevel::Error, "Pipe server is not inputsplit-helper.exe (it is %ls)", base);
+  return false;
+}
 
 class Pipe {
  public:
@@ -48,12 +95,21 @@ class Pipe {
     writeEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (readEvent_ == nullptr || writeEvent_ == nullptr) return false;
     const ULONGLONG deadline = GetTickCount64() + timeoutMs;
-    while (GetTickCount64() < deadline) {
+    while (GetTickCount64() < deadline && !g_workerStopping.load()) {
       handle_ = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                             FILE_FLAG_OVERLAPPED, nullptr);
       if (handle_ != INVALID_HANDLE_VALUE) {
+        if (!IsExpectedPipeServer(handle_)) {
+          CloseHandle(handle_);
+          handle_ = INVALID_HANDLE_VALUE;
+          return false;
+        }
         DWORD mode = PIPE_READMODE_MESSAGE;
-        SetNamedPipeHandleState(handle_, &mode, nullptr, nullptr);
+        if (!SetNamedPipeHandleState(handle_, &mode, nullptr, nullptr)) {
+          CloseHandle(handle_);
+          handle_ = INVALID_HANDLE_VALUE;
+          continue;
+        }
         return true;
       }
       if (GetLastError() == ERROR_PIPE_BUSY) {
@@ -72,7 +128,12 @@ class Pipe {
     DWORD written = 0;
     if (!WriteFile(handle_, data, size, &written, &overlapped)) {
       if (GetLastError() != ERROR_IO_PENDING) return false;
-      if (WaitForSingleObject(writeEvent_, 2000) != WAIT_OBJECT_0) return false;
+      if (WaitForSingleObject(writeEvent_, 2000) != WAIT_OBJECT_0) {
+        CancelIoEx(handle_, &overlapped);
+        DWORD ignored = 0;
+        GetOverlappedResult(handle_, &overlapped, &ignored, TRUE);
+        return false;
+      }
       if (!GetOverlappedResult(handle_, &overlapped, &written, FALSE)) return false;
     }
     return written == size;
@@ -124,8 +185,8 @@ bool SendStatusAndLogs(Pipe& pipe) {
 }
 
 // Returns false if the session should end.
-bool HandleMessage(Pipe& pipe, const uint8_t* data, DWORD bytes) {
-  switch (static_cast<proto::MessageType>(proto::ValidateMessage(data, bytes))) {
+bool HandleMessage(Pipe& pipe, uint16_t type, const uint8_t* data, DWORD bytes) {
+  switch (static_cast<proto::MessageType>(type)) {
     case proto::MessageType::Configure: {
       proto::ConfigureMessage message;
       memcpy(&message, data, sizeof(message));
@@ -148,6 +209,8 @@ bool HandleMessage(Pipe& pipe, const uint8_t* data, DWORD bytes) {
       SetTuning(message);
       return SendStatusAndLogs(pipe);
     }
+    case proto::MessageType::Heartbeat:
+      return true;
     default:
       Log(LogLevel::Warn, "Ignoring an invalid message (%lu bytes)", bytes);
       return true;
@@ -169,15 +232,43 @@ DWORD WINAPI Worker(LPVOID) {
       hello.detectedApis = ApisAtAttach();
       hello.dllBuildId = INPUTSPLIT_BUILD_ID;
       bool connected = pipe.Write(&hello, sizeof(hello)) && pipe.BeginRead();
+      ULONGLONG lastHelperMessage = GetTickCount64();
+      ULONGLONG nextStatusAt = GetTickCount64() + 1000;
 
-      while (connected) {
-        DWORD wait = WaitForSingleObject(pipe.readEvent(), 1000);
+      while (connected && !g_workerStopping.load()) {
+        ULONGLONG now = GetTickCount64();
+        DWORD waitMs = now >= nextStatusAt ? 0 : static_cast<DWORD>(nextStatusAt - now);
+        HANDLE waits[] = {pipe.readEvent(), g_stopEvent};
+        DWORD wait = WaitForMultipleObjects(2, waits, FALSE, waitMs);
         if (wait == WAIT_OBJECT_0) {
           DWORD bytes = pipe.FinishRead();
-          connected = bytes > 0 && HandleMessage(pipe, pipe.buffer(), bytes) && pipe.BeginRead();
+          if (bytes == 0) {
+            connected = false;
+            break;
+          }
+          uint16_t type = proto::ValidateMessage(pipe.buffer(), bytes);
+          if (type != 0) lastHelperMessage = GetTickCount64();
+          if (!HandleMessage(pipe, type, pipe.buffer(), bytes) || !pipe.BeginRead()) {
+            connected = false;
+            break;
+          }
+          if (type != 0 && type != static_cast<uint16_t>(proto::MessageType::Heartbeat)) {
+            nextStatusAt = GetTickCount64() + 1000;  // a command already sent a STATUS reply
+          }
         } else if (wait == WAIT_TIMEOUT) {
-          Tick();
-          connected = SendStatusAndLogs(pipe);
+          now = GetTickCount64();
+          if (now - lastHelperMessage >= kHelperTimeoutMs) {
+            Log(LogLevel::Error, "Helper stopped responding (heartbeat timeout)");
+            break;
+          }
+          if (now >= nextStatusAt) {
+            Tick();
+            if (!SendStatusAndLogs(pipe)) {
+              connected = false;
+              break;
+            }
+            nextStatusAt = GetTickCount64() + 1000;
+          }
         } else {
           connected = false;
         }
@@ -188,15 +279,32 @@ DWORD WINAPI Worker(LPVOID) {
   // Fail-safe: whatever happened to the helper, the game goes back to normal.
   DisableAll();
   OutputDebugStringA("[InputSplitHook] Helper connection closed; all features disabled\n");
-  g_workerRunning.store(false);
+  {
+    std::lock_guard<std::mutex> lock(g_workerMutex);
+    g_workerActive = false;
+  }
+  g_workerExited.notify_all();
   return 0;
 }
 
 }  // namespace
 
 bool StartWorker() {
-  bool expected = false;
-  if (!g_workerRunning.compare_exchange_strong(expected, true)) return true;  // already running
+  std::unique_lock<std::mutex> lock(g_workerMutex);
+  if (g_workerActive) {
+    // A helper restart re-attaches while the old worker may still be running: end it and
+    // wait until its fail-safe has finished, so the replacement is never skipped.
+    g_workerStopping.store(true);
+    if (g_stopEvent != nullptr) SetEvent(g_stopEvent);
+    g_workerExited.wait(lock, [] { return !g_workerActive; });
+  }
+  if (g_stopEvent == nullptr) {
+    g_stopEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (g_stopEvent == nullptr) return false;
+  }
+  ResetEvent(g_stopEvent);
+  g_workerStopping.store(false);
+  g_workerActive = true;
   static bool snapshotTaken = false;  // later attaches would see our own pre-loaded XInput
   if (!snapshotTaken) {
     SnapshotApisAtAttach();
@@ -204,7 +312,8 @@ bool StartWorker() {
   }
   HANDLE thread = CreateThread(nullptr, 0, &Worker, nullptr, 0, nullptr);
   if (thread == nullptr) {
-    g_workerRunning.store(false);
+    g_workerActive = false;
+    g_workerExited.notify_all();
     return false;
   }
   CloseHandle(thread);

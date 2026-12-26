@@ -1,17 +1,28 @@
 <script setup lang="ts">
 import { BookOpen, Bug, Code } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
 import LogoMark from '../components/LogoMark.vue'
 import PageHeader from '../components/PageHeader.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCallout from '../components/ui/UiCallout.vue'
 import UiCard from '../components/ui/UiCard.vue'
-import { call } from '../api'
+import { call, errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useBackendStore } from '../stores/backend'
 import { useUiStore } from '../stores/ui'
 
+const { t } = useI18n()
 const backend = useBackendStore()
 const ui = useUiStore()
 const credits = ['noFocusLoss', 'protoInput', 'minHook', 'json', 'stack'] as const
+
+async function openExternal(link: 'repository' | 'docs'): Promise<void> {
+  try {
+    await call('app:openExternal', link)
+  } catch (e) {
+    ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+  }
+}
 </script>
 
 <template>
@@ -30,11 +41,11 @@ const credits = ['noFocusLoss', 'protoInput', 'minHook', 'json', 'stack'] as con
           </p>
           <p class="mt-2 text-[12.5px] text-text-faint">{{ $t('about.license') }}</p>
           <div class="mt-4 flex flex-wrap gap-2">
-            <UiButton :icon="Code" @click="call('app:openExternal', 'repository')">{{
+            <UiButton :icon="Code" @click="openExternal('repository')">{{
               $t('about.repository')
             }}</UiButton>
             <UiButton :icon="Bug" @click="ui.reportOpen = true">{{ $t('report.button') }}</UiButton>
-            <UiButton :icon="BookOpen" @click="call('app:openExternal', 'docs')">{{
+            <UiButton :icon="BookOpen" @click="openExternal('docs')">{{
               $t('about.docs')
             }}</UiButton>
           </div>

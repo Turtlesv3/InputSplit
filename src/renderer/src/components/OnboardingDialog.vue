@@ -9,6 +9,9 @@ import {
   Sparkles,
 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import LogoMark from './LogoMark.vue'
@@ -18,6 +21,7 @@ import UiKbd from './ui/UiKbd.vue'
 import WizardControllerStep from './WizardControllerStep.vue'
 import WizardDisplayStep from './WizardDisplayStep.vue'
 
+const { t } = useI18n()
 const ui = useUiStore()
 const settings = useSettingsStore()
 const step = ref(0)
@@ -34,22 +38,34 @@ const open = computed({
   },
 })
 
+function syncOnOpen(): void {
+  step.value = 0
+  acknowledged.value = settings.settings.riskAcknowledgedAt !== null
+}
+
 watch(
   () => ui.onboardingOpen,
   (isOpen) => {
-    if (isOpen) {
-      step.value = 0
-      acknowledged.value = settings.settings.riskAcknowledgedAt !== null
-    }
+    if (isOpen) syncOnOpen()
   },
+  { immediate: true },
 )
 
+const finishing = ref(false)
 async function finish(): Promise<void> {
-  await settings.update({
-    onboardingCompleted: true,
-    riskAcknowledgedAt: settings.settings.riskAcknowledgedAt ?? new Date().toISOString(),
-  })
-  ui.onboardingOpen = false
+  if (finishing.value) return
+  finishing.value = true
+  try {
+    await settings.update({
+      onboardingCompleted: true,
+      riskAcknowledgedAt: settings.settings.riskAcknowledgedAt ?? new Date().toISOString(),
+    })
+    ui.onboardingOpen = false
+  } catch (e) {
+    ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+  } finally {
+    finishing.value = false
+  }
 }
 
 const welcomePoints = [
@@ -175,7 +191,7 @@ const tips = ['tip1', 'tip2', 'tip3'] as const
       >
         {{ $t('common.next') }}
       </UiButton>
-      <UiButton v-else variant="primary" :icon="Check" @click="finish">{{
+      <UiButton v-else variant="primary" :icon="Check" :loading="finishing" @click="finish">{{
         $t('onboarding.tips.finish')
       }}</UiButton>
     </template>

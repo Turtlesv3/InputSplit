@@ -48,8 +48,7 @@ const features = ref<FeatureFlags>({ ...DEFAULT_FEATURES })
 const saving = ref(false)
 const error = ref<string | null>(null)
 
-watch(open, (isOpen) => {
-  if (!isOpen) return
+function initialize(): void {
   error.value = null
   const p = props.profile
   const s = settings.settings
@@ -81,7 +80,15 @@ watch(open, (isOpen) => {
     autoStart.value = false
     features.value = { ...(props.fromSelection ? sel.features : s.defaultFeatures) }
   }
-})
+}
+
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) initialize()
+  },
+  { immediate: true },
+)
 
 const controllerOptions = computed(() => [
   { value: ANY, label: t('profiles.summary.anyController') },
@@ -103,7 +110,12 @@ const displayOptions = computed(() => [
   })),
 ])
 
-const valid = computed(() => name.value.trim().length > 0 && /\.exe$/i.test(exeName.value))
+const valid = computed(() => name.value.trim().length > 0 && /\.exe$/i.test(exeName.value.trim()))
+const exeError = computed(() =>
+  exeName.value.trim().length > 0 && !/\.exe$/i.test(exeName.value.trim())
+    ? t('errors.invalidExecutable')
+    : null,
+)
 
 function useSelectedGame(): void {
   const target = isolation.selection.target
@@ -130,7 +142,10 @@ function toggle(feature: FeatureName, value: boolean): void {
 }
 
 async function save(): Promise<void> {
-  if (!valid.value) return
+  if (!valid.value) {
+    error.value = exeError.value ?? t('errors.invalidExecutable')
+    return
+  }
   saving.value = true
   error.value = null
   const selectedDisplay = devices.display(display.value === CURRENT ? null : display.value)
@@ -149,7 +164,7 @@ async function save(): Promise<void> {
   }
   try {
     const saved = await profiles.save(input)
-    ui.toast({ tone: 'success', title: saved.name, body: t('common.save') + ' ✓' })
+    ui.toast({ tone: 'success', title: saved.name, body: t('profiles.saved') })
     emit('saved', saved)
     open.value = false
   } catch (e) {
@@ -203,7 +218,8 @@ async function save(): Promise<void> {
             $t('profiles.editor.browse')
           }}</UiButton>
         </div>
-        <p v-if="prefill && !profile" class="text-[12px] text-text-muted">
+        <p v-if="exeError" class="text-[12px] text-danger">{{ exeError }}</p>
+        <p v-else-if="prefill && !profile" class="text-[12px] text-text-muted">
           {{ $t('library.exeHint') }}
         </p>
       </div>

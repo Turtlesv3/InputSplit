@@ -12,6 +12,8 @@ import {
   DisplaySchema,
   HidGamepadSchema,
   BridgedPadSchema,
+  VirtualPadSchema,
+  TouchpadUpdateSchema,
   LogLevelSchema,
   PollingRateSchema,
   RectSchema,
@@ -57,6 +59,46 @@ export const helperMethods = {
   setPadBridge: {
     params: z.object({ enabled: z.boolean() }),
     result: z.object({ enabled: z.boolean() }),
+  },
+  /** Virtual pads an agent creates through the helper's control pipe (inputsplit-pad.exe). */
+  listVirtualPads: {
+    params: empty,
+    result: z.object({ virtualPads: z.array(VirtualPadSchema) }),
+  },
+  createVirtualPad: {
+    params: z.object({
+      slot: z.number().int().min(0).max(3).optional(),
+      name: z.string().optional(),
+      vendorId: z.number().int().min(0).max(0xffff).optional(),
+      productId: z.number().int().min(0).max(0xffff).optional(),
+      connected: z.boolean().optional(),
+      touchpad: TouchpadUpdateSchema.optional(),
+      ownerPid: z.number().int().positive().optional(),
+    }),
+    result: VirtualPadSchema,
+  },
+  updateVirtualPad: {
+    params: z.object({
+      slot: z.number().int().min(0).max(3),
+      connected: z.boolean().optional(),
+      buttons: z.number().int().min(0).max(0xffff).optional(),
+      leftTrigger: z.number().int().min(0).max(255).optional(),
+      rightTrigger: z.number().int().min(0).max(255).optional(),
+      thumbLX: z.number().int().min(-32768).max(32767).optional(),
+      thumbLY: z.number().int().min(-32768).max(32767).optional(),
+      thumbRX: z.number().int().min(-32768).max(32767).optional(),
+      thumbRY: z.number().int().min(-32768).max(32767).optional(),
+      touchpad: TouchpadUpdateSchema.optional(),
+      ownerPid: z.number().int().positive().optional(),
+    }),
+    result: VirtualPadSchema,
+  },
+  destroyVirtualPad: {
+    params: z.object({
+      slot: z.number().int().min(0).max(3),
+      ownerPid: z.number().int().positive().optional(),
+    }),
+    result: z.object({ slot: z.number().int().min(0).max(3), destroyed: z.boolean() }),
   },
   listDisplays: { params: empty, result: z.object({ displays: z.array(DisplaySchema) }) },
   findProcesses: {
@@ -137,9 +179,9 @@ export const helperMethods = {
     params: z.object({ enabled: z.boolean() }),
     result: z.object({ registered: z.boolean(), accelerator: z.string() }),
   },
-  /** Watch every connected controller for the LB + RB + View hold (`gamepadHotkey`). */
+  /** Watch every connected controller for View tapped while LB + RB are held (`gamepadHotkey`). */
   setGamepadHotkey: { params: z.object({ enabled: z.boolean() }), result: empty },
-  /** Watch every connected controller for the LB + RB + Menu hold (`overlayHotkey`). */
+  /** Watch every connected controller for Menu tapped while LB + RB are held (`overlayHotkey`). */
   setOverlayHotkey: { params: z.object({ enabled: z.boolean() }), result: empty },
   /** Short vibration as feedback: `on` one pulse, `off` two pulses, `error` three. */
   rumble: {
@@ -207,7 +249,7 @@ export function parseHelperLine(line: string): HelperLine | null {
 
 /** Validates an event's payload. Unknown events and invalid payloads return null. */
 export function parseHelperEvent(name: string, data: unknown): HelperEvent | null {
-  if (!(name in helperEvents)) return null
+  if (!Object.prototype.hasOwnProperty.call(helperEvents, name)) return null
   const schema = helperEvents[name as HelperEventName]
   const parsed = schema.safeParse(data)
   return parsed.success ? ({ name, data: parsed.data } as HelperEvent) : null

@@ -13,6 +13,11 @@
 namespace inputsplit::hook {
 
 // Definitions of the globals declared in hook_state.h.
+std::recursive_mutex& HookInstallMutex() {
+  static std::recursive_mutex mutex;
+  return mutex;
+}
+
 HMODULE g_module = nullptr;
 std::atomic<uint32_t> g_requested{0};
 std::atomic<uint32_t> g_active{0};
@@ -44,7 +49,9 @@ uint32_t ApisAtAttach() {
 }
 
 void ApplyConfiguration(uint32_t features, uint32_t xinputSlot, HWND requestedWindow) {
+  std::lock_guard<std::recursive_mutex> installGuard(HookInstallMutex());
   features &= proto::kAllFeatures;
+  ResetPadBridge();
   const uint32_t previouslyActive = g_active.load();
 
   g_requested.store(features);
@@ -93,7 +100,7 @@ void ApplyConfiguration(uint32_t features, uint32_t xinputSlot, HWND requestedWi
 
   // Window procedures: needed for the shield and for sent keyboard/mouse messages.
   SyncShield((active & kWindowProcFeatures) != 0);
-  if ((active & proto::kFeatureActivationShield) && game != nullptr && !ShieldCovers(game)) {
+  if ((active & proto::kFeatureActivationShield) && (game == nullptr || !ShieldCovers(game))) {
     // Without the main window the shield is not doing its job: report it honestly.
     active &= ~proto::kFeatureActivationShield;
     failed |= proto::kFeatureActivationShield;
@@ -121,6 +128,7 @@ void ApplyConfiguration(uint32_t features, uint32_t xinputSlot, HWND requestedWi
 
 void DisableAll() {
   const uint32_t previouslyActive = g_active.exchange(0);
+  ResetPadBridge();
   g_requested.store(0);
   g_failed.store(0);
   SyncShield(false);

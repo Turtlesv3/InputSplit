@@ -1,0 +1,191 @@
+<Window x:Class="InputSplit.App.Views.ProfileEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:InputSplit.App.Views"
+        Width="620" SizeToContent="Height" MinWidth="520" MinHeight="480" MaxHeight="860"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="{DynamicResource UiFont}"
+        FontSize="13"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        WindowStyle="None"
+        ResizeMode="CanResize">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+        </Style>
+        <Style x:Key="ToggleRow" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,11" />
+        </Style>
+        <DataTemplate x:Key="ProfileChoiceTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource IconFont}" FontSize="15"
+                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Width="22" />
+                <StackPanel Grid.Column="1" Margin="5,0,8,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Medium"
+                               Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource FaintText}"
+                               TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                </StackPanel>
+                <Border Grid.Column="2" Style="{StaticResource BadgeBorder}" Background="{DynamicResource Surface3Brush}"
+                        Visibility="{Binding Badge, Converter={StaticResource TextToVisibility}}">
+                    <TextBlock Text="{Binding Badge}" Style="{StaticResource BadgeText}" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <views:DialogTitleBar />
+        <Grid Grid.Row="1" Margin="24,22,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TitleText" Grid.Row="0" Style="{StaticResource PageTitleText}" FontSize="21" />
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False" Margin="0,16,0,0">
+            <StackPanel Margin="0,0,4,0">
+                <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="NameBox" Style="{StaticResource SearchBox}" MaxLength="80" Padding="12,9"
+                         TextChanged="OnFieldChanged" />
+
+                <TextBlock Text="Game executable" Style="{StaticResource FieldLabel}" Margin="0,14,0,5" />
+                <Border Style="{StaticResource SoftPanel}" Padding="12,9">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ExeNameText" Style="{StaticResource MonoText}" Foreground="{DynamicResource TextBrush}"
+                                       FontSize="13" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ExePathText" Style="{StaticResource FaintText}" FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button x:Name="UseSelectedButton" Grid.Column="1" Style="{StaticResource GhostButton}" Content="Use selected game"
+                                Padding="10,6" FontSize="12" Margin="0,0,6,0" Click="OnUseSelectedClick" Visibility="Collapsed" />
+                        <Button x:Name="BrowseButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="Browse…"
+                                Padding="12,7" FontSize="12.5" Click="OnBrowseClick" />
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="PrefillHint" Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0"
+                           Text="InputSplit picked the game file itself. If the game is not found or does not start, choose the right .exe with Browse."
+                           Visibility="Collapsed" />
+
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Controller" Style="{StaticResource FieldLabel}" />
+                        <ListBox x:Name="ControllerList" Style="{StaticResource PickerList}" MaxHeight="136"
+                                 ItemTemplate="{StaticResource ProfileChoiceTemplate}"
+                                 SelectionChanged="OnChoiceChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Screen" Style="{StaticResource FieldLabel}" />
+                        <ListBox x:Name="DisplayList" Style="{StaticResource PickerList}" MaxHeight="136"
+                                 ItemTemplate="{StaticResource ProfileChoiceTemplate}"
+                                 SelectionChanged="OnChoiceChanged" />
+                    </StackPanel>
+                </Grid>
+
+                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="1" CornerRadius="10" Margin="0,16,0,0" Padding="13,2">
+                    <StackPanel>
+                        <Border x:Name="MoveWindowRow" Padding="0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                            <Grid>
+                                <TextBlock Text="Move the game to this screen" FontSize="13" Foreground="{DynamicResource TextBrush}"
+                                           VerticalAlignment="Center" />
+                                <ToggleButton x:Name="MoveWindowToggle" Style="{StaticResource SwitchToggle}" HorizontalAlignment="Right"
+                                              AutomationProperties.Name="Move the game to this screen" />
+                            </Grid>
+                        </Border>
+                        <Border Padding="0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                            <Grid>
+                                <TextBlock Text="Restore the window position when isolation stops" FontSize="13" Foreground="{DynamicResource TextBrush}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                                <ToggleButton x:Name="RestoreToggle" Style="{StaticResource SwitchToggle}" HorizontalAlignment="Right"
+                                              AutomationProperties.Name="Restore the window position when isolation stops" />
+                            </Grid>
+                        </Border>
+                        <Border Padding="0,10">
+                            <Grid>
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Text="Start isolation automatically when this game opens" FontSize="13"
+                                               Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="Works while InputSplit is running, also hidden in the tray." Style="{StaticResource FaintText}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <ToggleButton x:Name="AutoStartToggle" Style="{StaticResource SwitchToggle}" HorizontalAlignment="Right"
+                                              AutomationProperties.Name="Start isolation automatically when this game opens" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Protections" Style="{StaticResource FieldLabel}" Margin="0,16,0,2" />
+                <ItemsControl x:Name="ProtectionsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="{Binding Label}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                                  IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{Binding Label}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock x:Name="ErrorTextBlock" Foreground="{DynamicResource DangerBrush}" FontSize="12.5"
+                           TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True" Padding="18,9" Margin="0,0,8,0" />
+            <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}" Content="Save" Padding="20,9"
+                    IsDefault="True" Click="OnSaveClick" />
+        </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

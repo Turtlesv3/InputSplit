@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Gamepad2, Info } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { GamepadModel } from '@shared/domain'
 import { GAMEPAD_MODELS } from '@shared/gamepad-models'
@@ -16,7 +16,10 @@ import UiCard from '../components/ui/UiCard.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiSelect from '../components/ui/UiSelect.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
+import { errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useSettingsStore } from '../stores/settings'
+import { useUiStore } from '../stores/ui'
 import { useBackendStore } from '../stores/backend'
 import { useDevicesStore } from '../stores/devices'
 import { useIsolationStore } from '../stores/isolation'
@@ -25,6 +28,7 @@ const devices = useDevicesStore()
 const settings = useSettingsStore()
 const isolation = useIsolationStore()
 const backend = useBackendStore()
+const ui = useUiStore()
 
 const testSlot = computed(() => devices.testSlot)
 const testController = computed(() => devices.controllers.find((c) => c.slot === testSlot.value))
@@ -68,26 +72,66 @@ const rateText = computed(() => {
   return t(value < 100 ? 'controllers.rate.slow' : 'controllers.rate.result', { n: value })
 })
 
-async function toggleTest(slot: number): Promise<void> {
-  if (devices.testSlot === slot) await devices.stopTest()
-  else await devices.startTest(slot)
+function reportError(e: unknown): void {
+  ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
 }
 
+async function toggleTest(slot: number): Promise<void> {
+  try {
+    if (devices.testSlot === slot) await devices.stopTest()
+    else await devices.startTest(slot)
+  } catch (e) {
+    reportError(e)
+  }
+}
+
+async function measure(slot: number): Promise<void> {
+  try {
+    await devices.measurePollingRate(slot)
+  } catch (e) {
+    reportError(e)
+  }
+}
+
+function setPadBridge(value: boolean): void {
+  void settings.update({ padBridge: value }).catch(reportError)
+}
+
+const loadError = ref(false)
+let alive = true
 onMounted(() => {
-  void devices.refresh().catch(() => {})
-  void devices.refreshInputTools().catch(() => {})
-  const first = devices.connected[0]
-  const preferred = isolation.selection.controllerSlot ?? first?.slot
-  if (preferred !== undefined && backend.state?.status === 'ready')
-    void devices.startTest(preferred)
+  void (async () => {
+    loadError.value = false
+    try {
+      await devices.refresh()
+      await devices.refreshInputTools()
+    } catch (e) {
+      if (alive) loadError.value = true
+      reportError(e)
+      return
+    }
+    if (!alive || backend.state?.status !== 'ready') return
+    const preferred = isolation.selection.controllerSlot
+    const connectedPreferred =
+      preferred !== null && devices.isConnected(preferred) ? preferred : null
+    const slot = connectedPreferred ?? devices.connected[0]?.slot
+    if (slot !== undefined) await devices.startTest(slot).catch(reportError)
+  })()
 })
 // The 60 Hz test stream runs only while this page is visible.
-onBeforeUnmount(() => void devices.stopTest().catch(() => {}))
+onBeforeUnmount(() => {
+  alive = false
+  void devices.stopTest().catch(() => {})
+})
 </script>
 
 <template>
   <div>
     <PageHeader :title="$t('controllers.title')" :subtitle="$t('controllers.subtitle')" />
+
+    <UiCallout v-if="loadError" tone="danger" class="mb-4">
+      {{ $t('controllers.loadError') }}
+    </UiCallout>
 
     <div
       class="mb-4 flex items-start gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-[12.5px] text-text-muted"
@@ -164,7 +208,7 @@ onBeforeUnmount(() => void devices.stopTest().catch(() => {}))
           size="sm"
           variant="subtle"
           :disabled="rate?.value === 'measuring'"
-          @click="devices.measurePollingRate(testSlot)"
+          @click="measure(testSlot)"
         >
           {{ $t('controllers.rate.measure') }}
         </UiButton>
@@ -187,7 +231,7 @@ onBeforeUnmount(() => void devices.stopTest().catch(() => {}))
         <UiSwitch
           :model-value="settings.settings.padBridge"
           :label="$t('controllers.bridge.title')"
-          @update:model-value="settings.update({ padBridge: $event })"
+          @update:model-value="setPadBridge($event)"
         />
       </label>
     </UiCard>

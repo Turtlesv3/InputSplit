@@ -6,6 +6,7 @@
  */
 import type { IsolationView, Seat, StartIsolationInput } from '@shared/domain'
 import type { CompatOutcome } from '@shared/compatibility'
+import { AppException } from '@shared/errors'
 import { SEAT_COUNT, isSeatTaken, seatConflict } from '@shared/seats'
 import type { NativeBackend } from '../native/backend'
 import { Emitter } from '../util/emitter'
@@ -89,6 +90,9 @@ export class SeatsService {
   }
 
   async start(input: StartIsolationInput): Promise<IsolationView> {
+    if (input.seat >= (this.twoPlayers() ? SEAT_COUNT : 1)) {
+      throw new AppException('forbidden', 'Turn on "Two players" to use the second seat.')
+    }
     this.lastSeat = input.seat
     return this.seat(input.seat).start(input)
   }

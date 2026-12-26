@@ -25,7 +25,7 @@ export const useAutomationStore = defineStore('automation', () => {
   }
 
   async function cancel(): Promise<void> {
-    await call('automation:cancel')
+    await call('automation:cancel').catch(() => {})
   }
 
   return { state, init, play, cancel }

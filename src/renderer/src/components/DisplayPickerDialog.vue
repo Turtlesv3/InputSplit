@@ -39,6 +39,7 @@ async function choose(id: string | null): Promise<void> {
               ? 'border-accent/40 bg-accent-soft'
               : 'border-transparent hover:bg-surface-2'
           "
+          :aria-pressed="isolation.selection.displayId === display.id"
           @click="choose(display.id)"
         >
           <component
@@ -58,7 +59,11 @@ async function choose(id: string | null): Promise<void> {
           </span>
           <UiBadge v-if="display.isPrimary" tone="neutral">{{ $t('displays.primary') }}</UiBadge>
           <UiBadge v-if="display.isLikelyTv" tone="accent">{{ $t('displays.tv') }}</UiBadge>
-          <Check v-if="isolation.selection.displayId === display.id" class="size-4 text-accent" />
+          <Check
+            v-if="isolation.selection.displayId === display.id"
+            class="size-4 text-accent"
+            aria-hidden="true"
+          />
         </button>
       </li>
       <li>
@@ -70,11 +75,16 @@ async function choose(id: string | null): Promise<void> {
               ? 'border-accent/40 bg-accent-soft'
               : 'border-transparent hover:bg-surface-2'
           "
+          :aria-pressed="isolation.selection.displayId === null"
           @click="choose(null)"
         >
           <span class="size-4" />
           <span class="flex-1 text-[13.5px] text-text-muted">{{ $t('displays.keep') }}</span>
-          <Check v-if="isolation.selection.displayId === null" class="size-4 text-accent" />
+          <Check
+            v-if="isolation.selection.displayId === null"
+            class="size-4 text-accent"
+            aria-hidden="true"
+          />
         </button>
       </li>
     </ul>

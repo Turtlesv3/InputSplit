@@ -213,6 +213,38 @@ void Store(const Device& updated) {
   ReleaseSRWLockExclusive(&g_devicesLock);
 }
 
+// Re-reads the device type for `object`. One vtable serves every device kind, and a freed
+// device's address can be reused by a device of another kind, so a record keyed by address
+// is refreshed whenever the game sets a device up or a new device is created.
+void Reclassify(void* object) {
+  Device fresh;
+  fresh.object = object;
+  fresh.vtable = VtableOf(object);
+  fresh.controller = QueryIsController(object);
+  AcquireSRWLockExclusive(&g_devicesLock);
+  Device* slot = nullptr;
+  for (Device& device : g_devices) {
+    if (device.object == object) {
+      slot = &device;
+      break;
+    }
+  }
+  if (slot == nullptr) {
+    for (Device& device : g_devices) {
+      if (device.object == nullptr) {
+        slot = &device;
+        break;
+      }
+    }
+  }
+  if (slot == nullptr) {
+    slot = &g_devices[g_nextVictim];
+    g_nextVictim = (g_nextVictim + 1) % kMaxDevices;
+  }
+  *slot = fresh;
+  ReleaseSRWLockExclusive(&g_devicesLock);
+}
+
 bool BackgroundWanted() {
   return IsActive(proto::kFeatureXInputBackground);
 }
@@ -228,6 +260,7 @@ DWORD BackgroundLevel(DWORD gameLevel) {
 HRESULT STDMETHODCALLTYPE DetourSetCooperativeLevel(void* self, HWND window, DWORD level) {
   auto real = Original<SetCooperativeLevelFn>(self, kSetCooperativeLevel);
   Device device = Track(self);
+  device.controller = QueryIsController(self);  // the address may have belonged to another kind
   device.window = window;
   device.gameLevel = level;
   device.background = false;
@@ -322,6 +355,7 @@ HRESULT STDMETHODCALLTYPE DetourCreateDevice(void* self, REFGUID guid, void** de
   // Normally the table is already patched; this catches a device class we have not seen.
   if (SUCCEEDED(result) && device != nullptr && *device != nullptr) {
     PatchDeviceTable(VtableOf(*device));
+    Reclassify(*device);
   }
   return result;
 }

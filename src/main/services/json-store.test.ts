@@ -1,14 +1,20 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { JsonFileStore } from './json-store'
 
 const schema = z.object({ count: z.number() })
+const tempDirs: string[] = []
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+})
 
 function makeStore() {
   const dir = mkdtempSync(join(tmpdir(), 'inputsplit-store-'))
+  tempDirs.push(dir)
   const path = join(dir, 'data.json')
   const warnings: string[] = []
   const store = new JsonFileStore(

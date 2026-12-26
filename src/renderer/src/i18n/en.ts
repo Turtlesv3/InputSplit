@@ -1,7 +1,5 @@
 /**
- * English UI texts, the source for every other language. Other languages: add a file typed
- * as `Messages` and register it in ./index.ts; the type check and i18n.test.ts make sure no
- * key or placeholder is missing. Keep sentences short and free of technical jargon;
+ * English UI texts. Keep sentences short and free of technical jargon;
  * technical details belong in diagnostics.
  */
 export const en = {
@@ -10,6 +8,7 @@ export const en = {
     tagline: 'Play on the TV while someone else keeps working.',
   },
   nav: {
+    main: 'Main',
     dashboard: 'Dashboard',
     applications: 'Applications',
     controllers: 'Controllers',
@@ -103,7 +102,7 @@ export const en = {
     display: 'Screen',
     chooseGame: 'Choose a game',
     chooseGameHint: 'Start the game first, then pick its window.',
-    chooseController: 'Choose a controller',
+    chooseController: 'Pick a specific controller above to use this.',
     anyController: 'Any controller',
     anyControllerHint: 'The game reads every controller',
     chooseDisplay: 'Keep current screen',
@@ -124,6 +123,8 @@ export const en = {
     reasonCannotStart: {
       noTarget: 'Choose a game first.',
       backend: 'The InputSplit service is not running.',
+      backendStarting: 'The InputSplit service is starting. Try again in a moment.',
+      twoPlayersOff: 'Turn on “Two players” to use the second player.',
       blocked: 'This game cannot be isolated.',
       checking: 'Checking the game…',
       noFeatures: 'Turn on at least one protection.',
@@ -171,7 +172,8 @@ export const en = {
     },
     xinputSlotLock: {
       title: 'Only the selected controller',
-      description: 'The game sees the chosen controller as player 1 and ignores the others.',
+      description:
+        'The game sees the chosen controller as player 1. Other connected controllers also drive player 1 and are hidden as extra players.',
     },
     blockKeyboard: {
       title: 'Hide the keyboard',
@@ -222,6 +224,8 @@ export const en = {
     gameInput: 'This game uses GameInput. Its controller input may stop when it is not focused.',
     antiCheat:
       'This game uses anti-cheat. Anti-cheat protection is off, so InputSplit will ask you to accept the ban risk before it starts.',
+    antiCheatService:
+      'An anti-cheat driver is running on this PC. If this game is protected by it, InputSplit may not be able to isolate it safely.',
   },
   errors: {
     invalidBackup: 'This file is not an InputSplit backup.',
@@ -298,6 +302,7 @@ export const en = {
     emptySearch: 'Nothing matches “{query}”',
     loading: 'Looking for windows…',
     selectedToast: '{name} selected',
+    cannotChangeWhileRunning: 'Stop isolation before choosing another game.',
     goToDashboard: 'Go to dashboard',
     checking: 'Checking compatibility…',
     canIsolate: 'Ready to isolate',
@@ -334,6 +339,7 @@ export const en = {
     notConnected: 'Not connected',
     wireless: 'Wireless',
     wired: 'Wired',
+    touchpad: 'Touchpad',
     use: 'Use for game',
     inUse: 'Selected',
     keys: {
@@ -342,6 +348,7 @@ export const en = {
         "For games without controller support: buttons, triggers and the left stick press keys inside the isolated game. The shared keyboard stays blocked; only these keys reach the game. Works in games that read keys from window messages; games that read the keyboard through Raw Input or DirectInput won't see them.",
       preset: 'WASD preset',
       clear: 'Clear',
+      clearBinding: 'Clear {name}',
       press: 'Press a key…',
       stick: 'Stick',
     },
@@ -395,10 +402,13 @@ export const en = {
     stopTest: 'Stop test',
     testTitle: 'Controller test',
     stateLabel: 'Controller state',
+    triggerLevel: '{name} trigger',
     testHint: 'Press buttons and move the sticks. Everything you do appears here.',
     packets: 'Updates: {n}',
+    loadError: 'Could not read the controllers. Reopen this page or reconnect the controller.',
     emptyTitle: 'No controller connected',
-    emptyHint: 'Connect an Xbox controller with USB, Bluetooth or the Xbox Wireless Adapter.',
+    emptyHint:
+      'Connect an Xbox controller by USB, Bluetooth or the Xbox Wireless Adapter, or a DualShock 4, DualSense or Switch Pro controller by USB or Bluetooth. For games that do not see PlayStation or Switch pads, turn on Pad bridge on this page.',
     look: 'Look',
     lookAuto: 'Auto ({model})',
     model: {
@@ -451,7 +461,10 @@ export const en = {
     emptyHint: 'Set up a game on the dashboard and save it as a profile.',
     apply: 'Apply',
     applied: 'Profile applied',
+    saved: 'Saved',
     notRunning: '{exe} is not running. Start the game, then apply the profile again.',
+    busyReason:
+      'A game is already isolated. Stop it first, or turn on Two players in Settings to run a second game.',
     lastUsed: 'Last used {date}',
     neverUsed: 'Never used',
     playtime: '{time} played',
@@ -487,9 +500,6 @@ export const en = {
     themeDark: 'Dark',
     themeLight: 'Light',
     themeSystem: 'System',
-    language: 'Language',
-    languageHint: 'Spotted a wrong translation? Tell us on GitHub.',
-    languageSystem: 'Same as Windows ({name})',
     defaults: 'Isolation defaults',
     defaultsHint: 'Used for new setups and new profiles.',
     moveWindowByDefault: 'Move the game to the selected screen',
@@ -579,6 +589,7 @@ export const en = {
   },
   diagnostics: {
     title: 'Diagnostics',
+    filter: 'Log filter',
     logs: 'Log',
     session: 'Session',
     system: 'System',
@@ -601,10 +612,12 @@ export const en = {
   },
   shortcuts: {
     emergency: 'Emergency stop',
+    notRegistered: '(not registered)',
   },
   automation: {
     play: 'Play',
     playHint: 'Starts the game if needed and isolates it as soon as its window appears.',
+    playBusy: 'Another profile is already starting or waiting for its game.',
     autoStart: 'Start isolation automatically when this game opens',
     autoStartHint: 'Works while InputSplit is running, also hidden in the tray.',
     autoStartBadge: 'Automatic',
@@ -617,7 +630,7 @@ export const en = {
     title: 'Controller',
     shortcut: 'Controller shortcut',
     shortcutHint:
-      'Hold these buttons for 2 seconds to start or stop isolation from the couch. With nothing running, it starts the most recently used profile whose game is open.',
+      'Hold LB + RB, then tap View to start or stop isolation from the couch. With nothing running, it starts the most recently used profile whose game is open.',
     alerts: "Controller warnings on the game's screen",
     alertsHint:
       "When the player's controller disconnects, comes back or its battery runs low, a short message appears on the game's screen and in a Windows notification.",
@@ -626,7 +639,7 @@ export const en = {
       'One long pulse: isolation is on. Two short pulses: it is off. Three: nothing to start.',
     overlay: 'FPS and input latency',
     overlayHint:
-      "Hold these buttons for 1 second during a game to show or hide FPS, frame time and input latency in the corner of that game's screen. It shows over windowed and borderless games, not in exclusive fullscreen.",
+      "Hold LB + RB, then tap Menu during a game to show or hide FPS, frame time and input latency in the corner of that game's screen. It shows over windowed and borderless games, not in exclusive fullscreen.",
     overlayLatencyHint:
       'Input latency is measured inside the PC: from the moment the game reads a new button press to the moment it hands over the frame. The delay of the controller, the cable and the TV is not included and cannot be measured without extra hardware. Hide the readout when you are done: drawing it over the game can add a little delay itself.',
   },
@@ -727,6 +740,9 @@ export const en = {
     emptyTitle: 'No installed games found',
     emptyHint:
       'InputSplit looks in Steam, Epic Games and GOG Galaxy. For other games, create a profile and choose the .exe with Browse.',
+    errorTitle: 'Could not read your game libraries',
+    errorHint:
+      'Something went wrong while looking for installed games. Try Search again, or create a profile and choose the .exe with Browse.',
     noMatch: 'No games match your search.',
     hasProfile: 'Has a profile',
     rescan: 'Search again',
@@ -756,7 +772,7 @@ export const en = {
     replaceHint:
       'Profiles with the same name as yours are replaced by the ones from the file. Other profiles are added.',
     includeSettings: 'Also import settings',
-    includeSettingsHint: 'Theme, language, notifications, shortcuts and default protections.',
+    includeSettingsHint: 'Theme, notifications, shortcuts and default protections.',
     importButton: 'Import',
     imported: 'Backup imported',
     importedBody: 'New profiles: {added}. Updated: {updated}.',
@@ -766,5 +782,5 @@ export const en = {
 
 type Widen<T> = { -readonly [K in keyof T]: T[K] extends string ? string : Widen<T[K]> }
 
-/** The shape every language file must have. */
+/** The message catalog shape. */
 export type Messages = Widen<typeof en>

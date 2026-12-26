@@ -59,6 +59,10 @@ export class IsolationService {
   private moved: MovedWindow | null = null
   private restoreOnExit = true
   private moveFailed = false
+  /** Incremented by stop(), so an in-flight start knows it was cancelled. */
+  private startRun = 0
+  /** One finish at a time: concurrent end events must not emit two outcomes. */
+  private ending: Promise<void> | null = null
 
   constructor(
     private readonly backend: NativeBackend,
@@ -98,6 +102,7 @@ export class IsolationService {
     if (requested.length === 0)
       throw new AppException('noFeatures', 'Select at least one protection.')
 
+    const run = ++this.startRun
     this.lastInput = input
     this.lastStatus = null
     this.moved = null
@@ -134,6 +139,7 @@ export class IsolationService {
         pid: input.target.pid,
         allowAntiCheat: !protection,
       })
+      if (run !== this.startRun) return this.view
       const blocker = check.blockers[0]
       if (blocker) return this.fail({ code: blocker.code, message: blocker.message })
       if (
@@ -153,6 +159,7 @@ export class IsolationService {
           game: input.target.title || input.target.exeName,
           antiCheat: antiCheat ?? null,
         })
+        if (run !== this.startRun) return this.view
         if (!accepted) {
           return this.fail({ code: 'riskDeclined', message: 'The ban risk was not accepted.' })
         }
@@ -174,6 +181,15 @@ export class IsolationService {
         },
         30_000,
       )
+      if (run !== this.startRun) {
+        // Stop was pressed while the helper was starting the session: shut it down again.
+        await this.backend
+          .request('stopIsolation', { sessionId: status.sessionId })
+          .catch((error: unknown) =>
+            this.logger.warn(`Could not stop the cancelled session: ${toAppError(error).message}`),
+          )
+        return this.view
+      }
       this.lastStatus = status
       this.set({
         ...this.view,
@@ -185,6 +201,7 @@ export class IsolationService {
       this.logger.info(`Isolation running: ${status.active.join(', ') || 'no features'}`)
       if (status.failed.length > 0) this.logger.warn(`Features failed: ${status.failed.join(', ')}`)
     } catch (error) {
+      if (run !== this.startRun) return this.view
       const appError = toAppError(error)
       if (this.view.phase === 'starting') {
         this.outcomes.emit({ exeName: input.target.exeName, outcome: 'failed' })
@@ -198,17 +215,31 @@ export class IsolationService {
   }
 
   async stop(): Promise<IsolationView> {
+    if (this.view.phase === 'checking' || this.view.phase === 'starting') {
+      this.startRun++
+      await this.finish('stopped')
+      return this.view
+    }
     const sessionId = this.view.sessionId
     if (!isSessionLive(this.view) || sessionId === null) return this.view
     this.set({ ...this.view, phase: 'stopping' })
+    let confirmed = false
     try {
       await this.backend.request('stopIsolation', { sessionId }, 10_000)
+      confirmed = true
     } catch (error) {
       const appError = toAppError(error)
-      if (appError.code !== 'sessionNotFound') this.logger.warn(`Stop failed: ${appError.message}`)
+      if (appError.code === 'sessionNotFound') {
+        confirmed = true
+      } else {
+        // The helper never confirmed the stop: keep the seat tracked so a retry or a later
+        // sessionEnded can still reach it instead of starting a second session blindly.
+        this.logger.warn(`Stop failed: ${appError.message}`)
+        return this.view
+      }
     }
     // Usually `sessionEnded` already arrived; finish here otherwise.
-    if (this.view.phase === 'stopping') await this.finish('stopped')
+    if (confirmed && this.view.phase === 'stopping') await this.finish('stopped')
     return this.view
   }
 
@@ -222,15 +253,36 @@ export class IsolationService {
 
   private async moveWindow(input: StartIsolationInput): Promise<void> {
     if (input.displayId === null) return
+    const sessionId = this.view.sessionId
     try {
       const result = await this.backend.request('moveWindow', {
         hwnd: input.target.hwnd,
         displayId: input.displayId,
         mode: 'auto',
       })
+      if (this.view.phase !== 'running' || this.view.sessionId !== sessionId) {
+        // The session ended while the window was moving: put it back right away, since
+        // the normal end-of-session restore already ran without knowing where it was.
+        if (
+          this.restoreOnExit &&
+          this.view.endedReason !== 'processExited' &&
+          this.backend.getState().status === 'ready'
+        ) {
+          await this.backend
+            .request('restoreWindowRect', {
+              hwnd: input.target.hwnd,
+              rect: result.previous,
+            })
+            .catch((error: unknown) =>
+              this.logger.warn(`Window restore failed: ${toAppError(error).message}`),
+            )
+        }
+        return
+      }
       this.moved = { hwnd: input.target.hwnd, previous: result.previous }
       this.set({ ...this.view, windowMoved: true })
     } catch (error) {
+      if (this.view.phase !== 'running' || this.view.sessionId !== sessionId) return
       this.moveFailed = true
       this.logger.warn(`Could not move the game window: ${toAppError(error).message}`)
       if (this.lastStatus) this.applyStatus(this.lastStatus)
@@ -290,10 +342,21 @@ export class IsolationService {
     })
   }
 
-  private async finish(reason: SessionEndReason, message?: string): Promise<void> {
+  private finish(reason: SessionEndReason, message?: string): Promise<void> {
+    if (this.ending !== null) return this.ending
     if (this.view.phase === 'ended' || this.view.phase === 'failed' || this.view.phase === 'idle') {
-      return
+      return Promise.resolve()
     }
+    const done = this.doFinish(reason, message)
+    this.ending = done
+    const clear = () => {
+      if (this.ending === done) this.ending = null
+    }
+    void done.then(clear, clear)
+    return done
+  }
+
+  private async doFinish(reason: SessionEndReason, message?: string): Promise<void> {
     const moved = this.moved
     this.moved = null
     if (

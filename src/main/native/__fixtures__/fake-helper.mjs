@@ -1,5 +1,7 @@
 // A stand-in for inputsplit-helper.exe used by helper-client.test.ts.
-// FAKE_MODE: "normal" | "crash" (exit right after answering hello) | "badHello"
+// FAKE_MODE: "normal" | "crash" (exit right after answering hello) | "badHello" |
+// "hang" (answers hello, then ignores every request and shutdown) |
+// "slowHello" (answers hello after 200 ms, ignores shutdown)
 import { createInterface } from 'node:readline'
 
 const mode = process.env.FAKE_MODE ?? 'normal'
@@ -9,25 +11,34 @@ send({ event: 'ready', data: { helperVersion: 'fake', pid: process.pid } })
 
 createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method } = JSON.parse(line)
+  if ((mode === 'hang' || mode === 'slowHello') && method !== 'hello') return
   switch (method) {
-    case 'hello':
+    case 'hello': {
+      const reply = () =>
+        send({
+          id,
+          result: {
+            helperVersion: 'fake',
+            protocolVersion: 1,
+            hookProtocolVersion: 1,
+            architecture: 'x64',
+            windowsBuild: 26100,
+            isElevated: false,
+            pid: process.pid,
+            hookDllFound: true,
+            emergencyHotkey: 'Ctrl+Alt+Shift+Q',
+          },
+        })
       if (mode === 'badHello') return send({ id, result: { protocolVersion: 'one' } })
-      send({
-        id,
-        result: {
-          helperVersion: 'fake',
-          protocolVersion: 1,
-          hookProtocolVersion: 1,
-          architecture: 'x64',
-          windowsBuild: 26100,
-          isElevated: false,
-          pid: process.pid,
-          hookDllFound: true,
-          emergencyHotkey: 'Ctrl+Alt+Shift+Q',
-        },
-      })
+      if (mode === 'slowHello') {
+        setTimeout(reply, 100)
+        return
+      }
+      reply()
       if (mode === 'crash') setTimeout(() => process.exit(3), 20)
+      if (mode === 'hang') setInterval(() => {}, 1000) // keep the process alive after stdin ends
       return
+    }
     case 'ping':
       return send({ id, result: { uptimeMs: 1 } })
     case 'checkTarget':

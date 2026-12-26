@@ -65,25 +65,44 @@ export function resolveModels(
     .filter((model): model is GamepadModel => model !== null && model !== 'xbox')
   return controllers.map((c) => {
     const bridge = bridged.find((pad) => pad.slot === c.slot)
-    if (!c.connected && bridge !== undefined) {
+    const bridgedSlot = c.bridged === true || c.virtual === true
+    // Older helpers leave the slot empty and only list the bridge entry; the current helper
+    // already merged the bridge/virtual metadata into the slot itself.
+    if (
+      !c.connected &&
+      bridge !== undefined &&
+      c.bridged === undefined &&
+      c.virtual === undefined
+    ) {
+      const isVirtual = bridge.virtual === true
       return {
         ...c,
-        connected: true,
+        connected: bridge.connected ?? true,
         kind: 'gamepad',
-        wireless: null,
-        battery: null,
+        wireless: bridge.wireless ?? null,
+        battery: bridge.battery ?? null,
         vendorId: bridge.vendorId,
         productId: bridge.productId,
         model: modelFromIds(bridge.vendorId, bridge.productId) ?? 'generic',
         bridged: true,
+        ...(isVirtual ? { virtual: true } : {}),
+        ...(bridge.name !== undefined ? { name: bridge.name } : {}),
+        ...(bridge.ownerPid !== undefined ? { ownerPid: bridge.ownerPid } : {}),
+        ...(bridge.touchpad !== undefined ? { touchpad: bridge.touchpad } : {}),
       }
     }
     if (!c.connected || c.kind !== 'gamepad') return { ...c, model: undefined }
-    if (maybeVirtual(c) && hidden.length > 0) return { ...c, model: hidden.shift(), doubled: true }
+    if (!bridgedSlot && maybeVirtual(c) && hidden.length > 0) {
+      return { ...c, model: hidden.shift(), doubled: true }
+    }
     const fromIds =
       c.vendorId != null && c.productId != null && c.vendorId !== VALVE
         ? modelFromIds(c.vendorId, c.productId)
         : null
-    return { ...c, model: fromIds ?? 'generic' }
+    return {
+      ...c,
+      ...(bridgedSlot ? { bridged: true } : {}),
+      model: fromIds ?? 'generic',
+    }
   })
 }

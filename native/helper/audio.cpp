@@ -269,7 +269,8 @@ std::optional<std::wstring> GetAppAudioDevice(DWORD pid) {
   return result;
 }
 
-bool SetAppAudioDevice(DWORD pid, const std::wstring& deviceInterface) {
+bool SetAppAudioDevice(DWORD pid, const std::wstring& deviceInterface, bool* anyChanged) {
+  if (anyChanged != nullptr) *anyChanged = false;
   ComScope com;
   ComPtr<IAudioPolicyConfig> config;
   if (!NewPolicyConfig(config)) return false;
@@ -280,11 +281,15 @@ bool SetAppAudioDevice(DWORD pid, const std::wstring& deviceInterface) {
                               static_cast<UINT32>(deviceInterface.size()), &value))) {
     return false;
   }
-  // Games pick either role; Windows' own settings page sets both.
-  bool ok = SUCCEEDED(config->SetPersistedDefaultAudioEndpoint(pid, eRender, eMultimedia, value)) &&
-            SUCCEEDED(config->SetPersistedDefaultAudioEndpoint(pid, eRender, eConsole, value));
+  // Games pick either role; Windows' own settings page sets both. Write both even when the
+  // first fails: the caller has to know that a role changed so it can restore it later.
+  const bool multimedia =
+      SUCCEEDED(config->SetPersistedDefaultAudioEndpoint(pid, eRender, eMultimedia, value));
+  const bool console =
+      SUCCEEDED(config->SetPersistedDefaultAudioEndpoint(pid, eRender, eConsole, value));
+  if (anyChanged != nullptr) *anyChanged = multimedia || console;
   if (value != nullptr) api.deleteString(value);
-  return ok;
+  return multimedia && console;
 }
 
 std::wstring EndpointInterfacePath(const std::wstring& endpointId) {

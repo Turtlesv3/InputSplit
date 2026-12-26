@@ -99,6 +99,14 @@ export interface CenterButton {
   icon: CenterIcon
 }
 
+export interface TouchpadArea {
+  cx: number
+  top: number
+  bottom: number
+  wTop: number
+  wBottom: number
+}
+
 export interface GamepadLayout {
   body: string
   /** Optional inset panel drawn over the body (a different material on the real pad). */
@@ -106,6 +114,8 @@ export interface GamepadLayout {
   triggers: [string, string]
   bumpers: [string, string]
   touchpad?: string
+  /** Touch surface geometry, matching the `touchpad` path, for live contact dots. */
+  touchpadArea?: TouchpadArea
   /** Light strips beside the touchpad (DualSense), open paths drawn as strokes. */
   lightStrips?: [string, string]
   /** Small speaker holes centred here. */
@@ -190,6 +200,7 @@ const dualsense: GamepadLayout = {
     ],
   ),
   touchpad: roundedTrapezoid(240, 58, 128, 128, 112, 12),
+  touchpadArea: { cx: 240, top: 58, bottom: 128, wTop: 128, wBottom: 112 },
   lightStrips: ['M169 66 L177 122', `M${mx(169)} 66 L${mx(177)} 122`],
   sticks: { left: [180, 172], right: [300, 172], r: 24 },
   dpad: { at: [110, 116], size: 54, style: 'split' },
@@ -234,6 +245,7 @@ const dualshock4: GamepadLayout = {
     ],
   ),
   touchpad: roundedTrapezoid(240, 60, 122, 116, 116, 9),
+  touchpadArea: { cx: 240, top: 60, bottom: 122, wTop: 116, wBottom: 116 },
   grille: [240, 142],
   sticks: { left: [184, 166], right: [296, 166], r: 24 },
   dpad: { at: [110, 114], size: 54, style: 'split' },

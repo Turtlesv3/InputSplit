@@ -1,13 +1,19 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FEATURES, type ProfileInput, type WindowInfo } from '@shared/domain'
 import { FakeBackend, sessionStatus } from '../native/__fixtures__/fake-backend'
 import { AutomationService, bestWindow, startInputFor } from './automation-service'
 import { Logger } from './logger'
 import { ProfilesService } from './profiles-service'
 import { SeatsService } from './seats-service'
+
+const tempDirs: string[] = []
+
+afterAll(async () => {
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })))
+})
 
 function win(pid: number, exeName: string, overrides: Partial<WindowInfo> = {}): WindowInfo {
   return {
@@ -75,6 +81,7 @@ async function setup(windows: WindowInfo[] = [], twoPlayers = false) {
 
   const logger = new Logger(null)
   const dir = await mkdtemp(join(tmpdir(), 'inputsplit-test-'))
+  tempDirs.push(dir)
   const profiles = new ProfilesService(join(dir, 'profiles.json'), () => {})
   await profiles.load()
   const seats = new SeatsService(backend, logger, () => twoPlayers)
@@ -185,6 +192,61 @@ describe('AutomationService', () => {
     t.advance(5000)
     await t.automation.checkAutomaticStart()
     expect(t.isolation.get().target?.pid).toBe(31)
+  })
+
+  it('starts a new process even when an older handled window has a better score', async () => {
+    const t = await setup(
+      [win(30, 'hollow_knight.exe', { rect: { x: 0, y: 0, width: 3840, height: 2160 } })],
+      true,
+    )
+    await t.profiles.save({ ...profileInput, autoStart: true })
+    await t.automation.checkAutomaticStart()
+    t.advance(5000)
+    await t.automation.checkAutomaticStart()
+    expect(t.isolation.get().target?.pid).toBe(30)
+    await t.isolation.stop()
+    t.isolation.dismiss()
+    // The handled process is still open; a second, smaller window appears for the game.
+    t.state.windows = [
+      ...t.state.windows,
+      win(31, 'hollow_knight.exe', { rect: { x: 0, y: 0, width: 800, height: 600 } }),
+    ]
+    await t.automation.checkAutomaticStart()
+    t.advance(5000)
+    await t.automation.checkAutomaticStart()
+    expect(t.isolation.get()).toMatchObject({ phase: 'running', target: { pid: 31 } })
+  })
+
+  it('does not start another game while a play is waiting to start', async () => {
+    const t = await setup([win(10, 'hollow_knight.exe'), win(60, 'celeste.exe')], true)
+    const knight = await t.profiles.save({ ...profileInput, controllerSlot: 0 })
+    const celeste = await t.profiles.save({
+      ...profileInput,
+      name: 'Celeste',
+      exeName: 'celeste.exe',
+      exePath: 'C:\\Games\\celeste.exe',
+      controllerSlot: 2,
+      autoStart: true,
+    })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const markUsed = vi.spyOn(t.profiles, 'markUsed').mockImplementationOnce(() => gate)
+    const first = t.automation.play(knight.id, false)
+    await vi.waitFor(() => expect(markUsed).toHaveBeenCalled())
+    await expect(t.automation.play(celeste.id, false)).rejects.toMatchObject({
+      code: 'alreadyRunning',
+    })
+    expect(await t.automation.toggle()).toBe('nothing')
+    await t.automation.checkAutomaticStart()
+    t.advance(5000)
+    await t.automation.checkAutomaticStart()
+    release()
+    await first
+    expect(t.backend.calls.filter((c) => c.method === 'startIsolation')).toHaveLength(1)
+    expect(t.seats.get(0).target?.pid).toBe(10)
+    expect(t.seats.get(1).phase).toBe('idle')
   })
 
   it('toggles from the controller shortcut', async () => {

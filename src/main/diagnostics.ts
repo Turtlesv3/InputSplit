@@ -4,6 +4,7 @@
  *
  * Window titles are personal data: only executable names leave this PC.
  */
+import { homedir } from 'node:os'
 import type { BackendState, IsolationView, LogEntry, Settings } from '@shared/domain'
 
 export interface ReportSources {
@@ -16,6 +17,15 @@ export interface ReportSources {
   logs: LogEntry[]
 }
 
+const HOME = homedir()
+
+/** Strips the user's profile path and audio endpoint names from exported text. */
+export function redactDiagnosticText(text: string): string {
+  let out = HOME ? text.split(HOME).join('%USERPROFILE%') : text
+  out = out.replace(/(Game sound (?:now plays|is back) on) [^\r\n]+/gi, '$1 (device name hidden)')
+  return out
+}
+
 export function buildReport(sources: ReportSources, now = new Date()): string {
   const report = {
     generatedAt: now.toISOString(),
@@ -25,13 +35,19 @@ export function buildReport(sources: ReportSources, now = new Date()): string {
       platform: sources.platform,
     },
     backend: sources.backend,
-    isolation: sources.views.map((view) => ({
-      ...view,
-      target: view.target ? { exeName: view.target.exeName } : null,
-    })),
+    isolation: sources.views.map((view) => {
+      const { audioDevice, ...rest } = view
+      void audioDevice
+      return {
+        ...rest,
+        target: view.target ? { exeName: view.target.exeName } : null,
+      }
+    }),
     settings: sources.settings,
-    logs: sources.logs.map(
-      (e) => `${new Date(e.time).toISOString()} ${e.level} [${e.source}] ${e.message}`,
+    logs: sources.logs.map((e) =>
+      redactDiagnosticText(
+        `${new Date(e.time).toISOString()} ${e.level} [${e.source}] ${e.message}`,
+      ),
     ),
   }
   return JSON.stringify(report, null, 2)

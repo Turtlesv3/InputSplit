@@ -6,10 +6,14 @@
 #include <xinput.h>
 
 #include <cstdint>
+#include <mutex>
 
 #include "../common/hook_protocol.h"
 
 namespace inputsplit::hook {
+
+// Serialises lazy hook installation between the pipe worker and the key-emulation thread.
+std::recursive_mutex& HookInstallMutex();
 
 // activation_shield.cpp
 void SyncShield(bool wanted);  // subclass (or restore) all top-level windows of the game
@@ -20,6 +24,8 @@ void WakeGame(HWND game);  // one-time "you are active" for a game that already 
 
 // focus_spoof.cpp
 bool InstallFocusSpoofHooks();
+// Calls the real GetGUIThreadInfo, bypassing the focus spoof hooks (for WakeGame/probe).
+bool RealGetGUIThreadInfo(DWORD threadId, GUITHREADINFO* info);
 
 // cursor_guard.cpp
 bool InstallCursorGuardHooks();
@@ -35,6 +41,7 @@ bool InstallXInputHooks();
 void OnXInputBackgroundEnabled();
 void OnXInputBackgroundDisabled();
 bool ReadPlayerOnePad(XINPUT_STATE* state);  // the game's player 1, tuning applied
+void ResetPadBridge();  // drop the cached shared-memory view (session reconfigure/stop)
 
 // key_emulation.cpp (the controller presses keys in the game)
 void SetKeyMap(const uint8_t (&keyMap)[24]);

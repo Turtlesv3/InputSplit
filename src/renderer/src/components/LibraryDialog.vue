@@ -10,6 +10,7 @@ import { useWindowsStore } from '../stores/windows'
 import AppIcon from './AppIcon.vue'
 import UiBadge from './ui/UiBadge.vue'
 import UiButton from './ui/UiButton.vue'
+import UiCallout from './ui/UiCallout.vue'
 import UiDialog from './ui/UiDialog.vue'
 import UiEmptyState from './ui/UiEmptyState.vue'
 import UiSearchInput from './ui/UiSearchInput.vue'
@@ -31,30 +32,41 @@ const STORE_NAMES: Record<LibraryStore, string> = {
 
 const games = ref<LibraryGame[]>([])
 const scanned = ref(false)
+const scanError = ref(false)
 const loading = ref(false)
 const query = ref('')
 const store = ref<'all' | LibraryStore>('all')
 const covers = ref<Record<string, string | null>>({})
 
+let scanRun = 0
+
 async function scan(): Promise<void> {
+  const run = ++scanRun
   loading.value = true
+  scanError.value = false
   try {
-    games.value = await call('library:scan')
+    const result = await call('library:scan')
+    if (run !== scanRun) return
+    games.value = result
     covers.value = {}
-    for (const game of games.value) {
-      if (game.hasCover) void loadCover(game.id)
+    for (const game of result) {
+      if (game.hasCover) void loadCover(game.id, run)
       else void windows.loadIcon(game.exePath)
     }
   } catch {
-    games.value = []
+    // Keep any games already listed; an empty list with the error state explains the failure.
+    if (run === scanRun) scanError.value = true
   } finally {
-    loading.value = false
-    scanned.value = true
+    if (run === scanRun) {
+      loading.value = false
+      scanned.value = true
+    }
   }
 }
 
-async function loadCover(id: string): Promise<void> {
-  covers.value[id] = await call('library:cover', id).catch(() => null)
+async function loadCover(id: string, run: number): Promise<void> {
+  const cover = await call('library:cover', id).catch(() => null)
+  if (run === scanRun) covers.value[id] = cover
 }
 
 watch(open, (isOpen) => {
@@ -72,6 +84,12 @@ const storeOptions = computed(() => {
     { value: 'all' as const, label: t('library.all') },
     ...present.map((s) => ({ value: s, label: STORE_NAMES[s] })),
   ]
+})
+
+watch(storeOptions, (options) => {
+  if (store.value !== 'all' && !options.some((option) => option.value === store.value)) {
+    store.value = 'all'
+  }
 })
 
 const shown = computed(() => {
@@ -126,6 +144,9 @@ function choose(game: LibraryGame): void {
       />
     </div>
 
+    <UiCallout v-if="scanError && games.length" tone="danger" class="mb-3">
+      {{ $t('library.errorHint') }}
+    </UiCallout>
     <div
       v-if="loading && !games.length"
       class="flex items-center justify-center gap-2 py-16 text-[13px] text-text-muted"
@@ -133,6 +154,16 @@ function choose(game: LibraryGame): void {
       <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
       {{ $t('library.searching') }}
     </div>
+    <UiEmptyState
+      v-else-if="scanned && scanError && !games.length"
+      :icon="Library"
+      :title="$t('library.errorTitle')"
+      :description="$t('library.errorHint')"
+    >
+      <UiButton :icon="RefreshCw" :loading="loading" @click="scan()">{{
+        $t('library.rescan')
+      }}</UiButton>
+    </UiEmptyState>
     <UiEmptyState
       v-else-if="scanned && !games.length"
       :icon="Library"
@@ -146,12 +177,10 @@ function choose(game: LibraryGame): void {
     <p v-else-if="scanned && !shown.length" class="py-12 text-center text-[13px] text-text-muted">
       {{ $t('library.noMatch') }}
     </p>
-    <ul v-else class="flex flex-col gap-1" role="listbox" :aria-label="$t('library.title')">
+    <ul v-else class="flex flex-col gap-1">
       <li v-for="game in shown" :key="game.id">
         <button
           type="button"
-          role="option"
-          :aria-selected="false"
           class="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
           @click="choose(game)"
         >

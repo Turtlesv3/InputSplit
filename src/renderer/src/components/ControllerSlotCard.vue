@@ -66,6 +66,9 @@ defineEmits<{ select: [] }>()
         <span v-if="controller.bridged" class="text-accent">{{
           $t('controllers.bridge.badge')
         }}</span>
+        <span v-if="controller.touchpad" class="text-text-muted">{{
+          $t('controllers.touchpad')
+        }}</span>
         <span v-if="controller.doubled" class="text-warning">{{ $t('controllers.doubled') }}</span>
       </template>
     </div>

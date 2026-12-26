@@ -32,16 +32,33 @@ function slot(seat: number): number | null {
   const state = isolation.seats[seat]!
   return state.view.phase === 'idle' ? state.selection.controllerSlot : state.view.controllerSlot
 }
+
+function onKeydown(event: KeyboardEvent, seat: number): void {
+  const count = isolation.seats.length
+  let next: number | null = null
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (seat + 1) % count
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (seat - 1 + count) % count
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = count - 1
+  if (next === null) return
+  event.preventDefault()
+  isolation.setActiveSeat(next as Seat)
+  const list = (event.currentTarget as HTMLElement).parentElement
+  list?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
 </script>
 
 <template>
   <div class="grid grid-cols-2 gap-3" role="tablist" :aria-label="$t('seats.title')">
     <button
       v-for="(_, seat) in isolation.seats"
+      :id="`seat-tab-${seat}`"
       :key="seat"
       type="button"
       role="tab"
+      :aria-controls="`seat-panel-${seat}`"
       :aria-selected="isolation.activeSeat === seat"
+      :tabindex="isolation.activeSeat === seat ? 0 : -1"
       class="flex min-w-0 items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors outline-none focus-visible:border-accent/60"
       :class="
         isolation.activeSeat === seat
@@ -49,6 +66,7 @@ function slot(seat: number): number | null {
           : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
       "
       @click="isolation.setActiveSeat(seat as Seat)"
+      @keydown="onKeydown($event, seat)"
     >
       <span
         class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface-2"

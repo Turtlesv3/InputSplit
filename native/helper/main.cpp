@@ -25,6 +25,7 @@
 #include "../common/hook_protocol.h"
 #include "../common/version.h"
 #include "controllers.h"
+#include "control_pipe.h"
 #include "pad_bridge.h"
 #include "displays.h"
 #include "process_info.h"
@@ -75,7 +76,8 @@ uint32_t SlotFromJson(const Json& params) {
 
 // Executes one request. Throws HelperError for expected failures; nlohmann exceptions
 // for malformed parameters are turned into "invalidParams" by the caller.
-Json Handle(const std::string& method, const Json& params) {
+Json Handle(const std::string& method, const Json& params,
+            const PadCaller& caller = PadCaller{}) {
   if (method == "hello") {
     return Json{{"helperVersion", INPUTSPLIT_VERSION},
                 {"protocolVersion", 1},
@@ -118,6 +120,18 @@ Json Handle(const std::string& method, const Json& params) {
   if (method == "setPadBridge") {
     PadBridge::Instance().SetEnabled(params.at("enabled").get<bool>());
     return Json{{"enabled", PadBridge::Instance().enabled()}};
+  }
+  if (method == "createVirtualPad") {
+    return PadBridge::Instance().CreateVirtualPad(params, caller);
+  }
+  if (method == "updateVirtualPad") {
+    return PadBridge::Instance().UpdateVirtualPad(params, caller);
+  }
+  if (method == "destroyVirtualPad") {
+    return PadBridge::Instance().DestroyVirtualPad(params, caller);
+  }
+  if (method == "listVirtualPads") {
+    return PadBridge::Instance().ListVirtualPads();
   }
   if (method == "measurePollingRate") {
     ControllerMonitor::Instance().MeasurePollingRate(params.at("slot").get<int>());
@@ -201,8 +215,13 @@ Json Handle(const std::string& method, const Json& params) {
                  {{"x", r.left}, {"y", r.top}, {"width", r.right - r.left}, {"height", r.bottom - r.top}}}};
   }
   if (method == "stopIsolation") {
-    if (!SessionManager::Instance().Stop(params.at("sessionId").get<int>(), "stopped")) {
+    bool timedOut = false;
+    if (!SessionManager::Instance().Stop(params.at("sessionId").get<int>(), "stopped", timedOut)) {
       throw HelperError{"sessionNotFound", "No such session."};
+    }
+    if (timedOut) {
+      throw HelperError{"stopTimeout",
+                        "The hook did not confirm the stop in time; the session is still stopping."};
     }
     return Json::object();
   }
@@ -244,6 +263,17 @@ Json Handle(const std::string& method, const Json& params) {
     return Json{{"registered", registered}, {"accelerator", EmergencyHotkeyLabel()}};
   }
   throw HelperError{"unknownMethod", "Unknown method: " + method};
+}
+
+// Methods an external tool or agent may call on the local control pipe. Everything else
+// (sessions, windows, settings, shutdown) stays on the app's stdio channel.
+Json HandleControl(const std::string& method, const Json& params, const PadCaller& caller) {
+  if (method == "hello" || method == "ping" || method == "listControllers" ||
+      method == "listVirtualPads" || method == "createVirtualPad" ||
+      method == "updateVirtualPad" || method == "destroyVirtualPad" || method == "rumble") {
+    return Handle(method, params, caller);
+  }
+  throw HelperError{"unknownMethod", "Unknown control pipe method: " + method};
 }
 
 void Dispatch(const std::string& line) {
@@ -295,6 +325,9 @@ int wmain(int argc, wchar_t** argv) {
   if (!StartSystemWindow()) {
     LogEvent("warn", "System notification window could not be created.");
   }
+  if (!StartControlPipe(HandleControl)) {
+    LogEvent("warn", "Pad bridge control pipe could not be started; external virtual pads are unavailable.");
+  }
   SendEvent("ready", Json{{"helperVersion", INPUTSPLIT_VERSION}, {"pid", GetCurrentProcessId()}});
 
   std::string line;
@@ -313,6 +346,7 @@ int wmain(int argc, wchar_t** argv) {
   }
 
   // stdin closed or shutdown requested: leave every game in its normal state.
+  StopControlPipe();
   SessionManager::Instance().StopAll("helperShutdown", 2000);
   StopSystemWindow();
   PadBridge::Instance().Shutdown();

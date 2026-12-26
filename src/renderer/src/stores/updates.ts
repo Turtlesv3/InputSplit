@@ -16,7 +16,11 @@ export const useUpdatesStore = defineStore('updates', () => {
 
   async function check(): Promise<void> {
     error.value = null
-    state.value = await call('updates:check')
+    try {
+      state.value = await call('updates:check')
+    } catch (e) {
+      error.value = errorCode(e)
+    }
   }
 
   async function install(): Promise<void> {
@@ -29,7 +33,12 @@ export const useUpdatesStore = defineStore('updates', () => {
   }
 
   async function openRelease(): Promise<void> {
-    await call('updates:openRelease')
+    error.value = null
+    try {
+      await call('updates:openRelease')
+    } catch (e) {
+      error.value = errorCode(e)
+    }
   }
 
   return { state, error, init, check, install, openRelease }

@@ -71,7 +71,7 @@ function report(name: FeatureName): FeatureReport | undefined {
         <UiTooltip v-else-if="flags" :text="disabled?.[meta.name]">
           <span>
             <UiSwitch
-              :model-value="flags[meta.name] && !disabled?.[meta.name]"
+              :model-value="!!flags[meta.name] && !disabled?.[meta.name]"
               :disabled="!!disabled?.[meta.name]"
               :label="$t(`features.${meta.name}.title`)"
               @update:model-value="emit('toggle', meta.name, $event)"

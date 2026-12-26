@@ -42,9 +42,11 @@ export function createMainWindow(options: { show: boolean; dark: boolean }): Bro
 
   const devUrl = rendererDevUrl()
   if (devUrl !== null) {
-    void window.loadURL(devUrl)
+    void window.loadURL(devUrl).catch(() => {})
   } else {
-    void window.loadFile(fileURLToPath(new URL('../renderer/index.html', import.meta.url)))
+    void window
+      .loadFile(fileURLToPath(new URL('../renderer/index.html', import.meta.url)))
+      .catch(() => {})
   }
   return window
 }

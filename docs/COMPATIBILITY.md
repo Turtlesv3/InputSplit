@@ -37,6 +37,8 @@ everything works well.
 |------|----------------|-----------------|------|----------------------|----------|-------|-------------------|----------------|--------|---------------|
 | — | | | | | | | | | | |
 
+| Call of Duty: Black Ops II – Zombies (`t6zm.exe`, app 212910) | IW 5 / XInput 1.3 (`XInputGetState` polled every frame) | Steam, current build, Windows 11 26300 | Zombies menu | ❌ with Steam Input on: Steam owns the pad over HIDAPI (`Steam Controller reserving XInput slot 0`), sees the real foreground leave the game and flips the controller to its Desktop Layout (app 413080), so the virtual XInput pad keeps reporting connected but idle. Game polls the hooked `XInputGetState` at ~511 reads/s and gets neutral state. Workaround: Steam → game → Properties → Controller → Disable Steam Input for the game. | — | — | — | — | Diagnosed 2026-12-21 from `Steam\logs\controller.txt` activation flips (212910 ↔ 413080) and live process inspection; Turtle Beach Stealth Ultra (Xbox mode, `045E:02FF`, native XInput slot 0). Physical XInput without Steam Input not yet retested live. | owner test + agent diagnosis / 2026-12-20/21 |
+
 ## Built-in list
 
 `src/shared/compatibility.ts` labels launchers and online games in the game picker and

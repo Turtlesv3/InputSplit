@@ -22,7 +22,13 @@ export const useProfilesStore = defineStore('profiles', () => {
 
   async function save(input: ProfileInput): Promise<Profile> {
     const saved = await call('profiles:save', input)
-    await load()
+    // The profile is persisted once save succeeds; a failed refresh must not make
+    // the dialog report a save error and retry into profileNameTaken.
+    try {
+      await load()
+    } catch {
+      // The profiles:changed broadcast or the next refresh fills the list.
+    }
     return saved
   }
 

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { ProfileSchema, type Profile, type ProfileInput } from '@shared/domain'
 import { AppException } from '@shared/errors'
 import { Emitter } from '../util/emitter'
+import { Mutex } from '../util/mutex'
 import { JsonFileStore } from './json-store'
 
 const ProfilesFileSchema = z.object({
@@ -34,6 +35,7 @@ export function validateExecutable(exeName: string, exePath: string | null): voi
 
 export class ProfilesService {
   private profiles: Profile[] = []
+  private readonly queue = new Mutex()
   private readonly store: JsonFileStore<typeof ProfilesFileSchema>
   /** Fires after every change (the tray menu and the automation watch the list). */
   readonly changes = new Emitter<Profile[]>()
@@ -74,41 +76,47 @@ export class ProfilesService {
 
   async save(input: ProfileInput): Promise<Profile> {
     validateExecutable(input.exeName, input.exePath)
-    const timestamp = this.now().toISOString()
-    const existing = input.id === null ? undefined : this.profiles.find((p) => p.id === input.id)
-    if (input.id !== null && existing === undefined) {
-      throw new AppException('profileNotFound', 'The profile no longer exists.')
-    }
-    const duplicate = this.profiles.find(
-      (p) => p.name.toLowerCase() === input.name.trim().toLowerCase() && p.id !== input.id,
-    )
-    if (duplicate)
-      throw new AppException('profileNameTaken', 'A profile with this name already exists.')
+    return this.queue.run(async () => {
+      const timestamp = this.now().toISOString()
+      const existing = input.id === null ? undefined : this.profiles.find((p) => p.id === input.id)
+      if (input.id !== null && existing === undefined) {
+        throw new AppException('profileNotFound', 'The profile no longer exists.')
+      }
+      const duplicate = this.profiles.find(
+        (p) => p.name.toLowerCase() === input.name.trim().toLowerCase() && p.id !== input.id,
+      )
+      if (duplicate)
+        throw new AppException('profileNameTaken', 'A profile with this name already exists.')
 
-    const profile = ProfileSchema.parse({
-      ...input,
-      id: existing?.id ?? randomUUID(),
-      createdAt: existing?.createdAt ?? timestamp,
-      updatedAt: timestamp,
-      lastUsedAt: existing?.lastUsedAt ?? null,
+      const profile = ProfileSchema.parse({
+        ...input,
+        id: existing?.id ?? randomUUID(),
+        createdAt: existing?.createdAt ?? timestamp,
+        updatedAt: timestamp,
+        lastUsedAt: existing?.lastUsedAt ?? null,
+      })
+      const next = existing
+        ? this.profiles.map((p) => (p.id === profile.id ? profile : p))
+        : [...this.profiles, profile]
+      await this.persist(next)
+      return profile
     })
-    const next = existing
-      ? this.profiles.map((p) => (p.id === profile.id ? profile : p))
-      : [...this.profiles, profile]
-    await this.persist(next)
-    return profile
   }
 
   async delete(id: string): Promise<void> {
-    if (!this.profiles.some((p) => p.id === id)) return
-    await this.persist(this.profiles.filter((p) => p.id !== id))
+    await this.queue.run(async () => {
+      if (!this.profiles.some((p) => p.id === id)) return
+      await this.persist(this.profiles.filter((p) => p.id !== id))
+    })
   }
 
   async markUsed(id: string): Promise<void> {
-    const timestamp = this.now().toISOString()
-    await this.persist(
-      this.profiles.map((p) => (p.id === id ? { ...p, lastUsedAt: timestamp } : p)),
-    )
+    await this.queue.run(async () => {
+      const timestamp = this.now().toISOString()
+      await this.persist(
+        this.profiles.map((p) => (p.id === id ? { ...p, lastUsedAt: timestamp } : p)),
+      )
+    })
   }
 
   /**
@@ -118,38 +126,40 @@ export class ProfilesService {
   async importMany(
     incoming: readonly Profile[],
   ): Promise<{ added: number; updated: number; skipped: number }> {
-    const timestamp = this.now().toISOString()
-    const next = [...this.profiles]
-    const counts = { added: 0, updated: 0, skipped: 0 }
-    for (const profile of incoming) {
-      try {
-        validateExecutable(profile.exeName, profile.exePath)
-      } catch {
-        counts.skipped++
-        continue
-      }
-      const index = next.findIndex((p) => p.name.toLowerCase() === profile.name.toLowerCase())
-      const existing = index >= 0 ? next[index]! : undefined
-      if (existing) {
-        next[index] = {
-          ...profile,
-          id: existing.id,
-          createdAt: existing.createdAt,
-          updatedAt: timestamp,
-          lastUsedAt:
-            (existing.lastUsedAt ?? '') > (profile.lastUsedAt ?? '')
-              ? existing.lastUsedAt
-              : profile.lastUsedAt,
+    return this.queue.run(async () => {
+      const timestamp = this.now().toISOString()
+      const next = [...this.profiles]
+      const counts = { added: 0, updated: 0, skipped: 0 }
+      for (const profile of incoming) {
+        try {
+          validateExecutable(profile.exeName, profile.exePath)
+        } catch {
+          counts.skipped++
+          continue
         }
-        counts.updated++
-      } else {
-        const idTaken = next.some((p) => p.id === profile.id)
-        next.push({ ...profile, id: idTaken ? randomUUID() : profile.id, updatedAt: timestamp })
-        counts.added++
+        const index = next.findIndex((p) => p.name.toLowerCase() === profile.name.toLowerCase())
+        const existing = index >= 0 ? next[index]! : undefined
+        if (existing) {
+          next[index] = {
+            ...profile,
+            id: existing.id,
+            createdAt: existing.createdAt,
+            updatedAt: timestamp,
+            lastUsedAt:
+              (existing.lastUsedAt ?? '') > (profile.lastUsedAt ?? '')
+                ? existing.lastUsedAt
+                : profile.lastUsedAt,
+          }
+          counts.updated++
+        } else {
+          const idTaken = next.some((p) => p.id === profile.id)
+          next.push({ ...profile, id: idTaken ? randomUUID() : profile.id, updatedAt: timestamp })
+          counts.added++
+        }
       }
-    }
-    if (counts.added + counts.updated > 0) await this.persist(next)
-    return counts
+      if (counts.added + counts.updated > 0) await this.persist(next)
+      return counts
+    })
   }
 
   private async persist(profiles: Profile[]): Promise<void> {

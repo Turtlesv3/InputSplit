@@ -14,16 +14,27 @@ import {
   Sparkles,
 } from '@lucide/vue'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { SHOW_DONATE_BUTTON } from '@shared/defaults'
-import { call } from '../api'
+import { call, errorCode } from '../api'
+import { errorText } from '../i18n'
 import { useBackendStore } from '../stores/backend'
+import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useUpdatesStore } from '../stores/updates'
 import UiKbd from './ui/UiKbd.vue'
 
+const { t } = useI18n()
 const backend = useBackendStore()
+const settings = useSettingsStore()
 const ui = useUiStore()
 const updates = useUpdatesStore()
+const emergencyText = computed(() => {
+  if (!settings.settings.emergencyHotkeyEnabled || !backend.state?.emergencyHotkey) return null
+  return backend.state.emergencyHotkeyRegistered === false
+    ? `${backend.state.emergencyHotkey} ${t('shortcuts.notRegistered')}`
+    : backend.state.emergencyHotkey
+})
 
 const items = [
   { to: '/', name: 'dashboard', icon: LayoutDashboard, key: '1' },
@@ -35,6 +46,14 @@ const items = [
 ] as const
 
 const u = computed(() => updates.state)
+
+async function openExternal(link: 'repository' | 'docs' | 'donate'): Promise<void> {
+  try {
+    await call('app:openExternal', link)
+  } catch (e) {
+    ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+  }
+}
 
 const backendStatus = computed(() => backend.state?.status ?? 'starting')
 const dotClass = computed(
@@ -52,7 +71,7 @@ const dotClass = computed(
 <template>
   <nav
     class="flex w-[228px] shrink-0 flex-col border-r border-line bg-bg-subtle"
-    :aria-label="'Main'"
+    :aria-label="$t('nav.main')"
   >
     <ul class="flex flex-col gap-0.5 p-2.5 pt-3">
       <li v-for="item in items" :key="item.name">
@@ -94,7 +113,14 @@ const dotClass = computed(
           <span class="min-w-0 flex-1 truncate">{{ $t('updates.sidebarDownloading') }}</span>
           <span class="text-[11.5px] tabular-nums">{{ u.progress ?? 0 }}%</span>
         </div>
-        <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-accent/15">
+        <div
+          class="mt-1.5 h-1 overflow-hidden rounded-full bg-accent/15"
+          role="progressbar"
+          :aria-label="$t('updates.sidebarDownloading')"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="u.progress ?? 0"
+        >
           <div
             class="h-full rounded-full bg-accent transition-[width]"
             :style="{ width: `${u.progress ?? 0}%` }"
@@ -129,7 +155,7 @@ const dotClass = computed(
         v-if="SHOW_DONATE_BUTTON"
         type="button"
         class="flex h-8.5 items-center gap-2.5 rounded-lg bg-[#e11d48] px-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#f43f5e] active:bg-[#be123c]"
-        @click="call('app:openExternal', 'donate')"
+        @click="openExternal('donate')"
       >
         <Heart class="size-4 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 truncate text-left">{{ $t('nav.donate') }}</span>
@@ -144,7 +170,7 @@ const dotClass = computed(
       </button>
       <div class="rounded-lg border border-line bg-surface px-3 py-2.5">
         <div class="flex items-center gap-2 text-[12px] font-medium text-text">
-          <span class="size-1.5 rounded-full" :class="dotClass" />
+          <span class="size-1.5 rounded-full" :class="dotClass" aria-hidden="true" />
           {{ $t(`backend.${backendStatus}`) }}
         </div>
         <RouterLink
@@ -159,12 +185,9 @@ const dotClass = computed(
             · <span class="text-success">{{ $t('updates.sidebarUpToDate') }}</span></template
           >
         </RouterLink>
-        <p
-          v-if="backend.state?.emergencyHotkey"
-          class="mt-1.5 text-[11.5px] leading-snug text-text-faint"
-        >
+        <p v-if="emergencyText" class="mt-1.5 text-[11.5px] leading-snug text-text-faint">
           {{ $t('shortcuts.emergency') }}:
-          <span class="font-mono text-text-muted">{{ backend.state.emergencyHotkey }}</span>
+          <span class="font-mono text-text-muted">{{ emergencyText }}</span>
         </p>
       </div>
     </div>

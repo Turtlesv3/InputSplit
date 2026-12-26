@@ -3,13 +3,15 @@ import { RefreshCw } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import type { WindowInfo } from '@shared/domain'
+import { lookupCompat } from '@shared/compatibility'
+import type { TargetCheck, WindowInfo } from '@shared/domain'
 import PageHeader from '../components/PageHeader.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCallout from '../components/ui/UiCallout.vue'
 import UiSearchInput from '../components/ui/UiSearchInput.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 import WindowList from '../components/WindowList.vue'
+import { errorCode } from '../api'
 import { errorText } from '../i18n'
 import { useIsolationStore } from '../stores/isolation'
 import { useSettingsStore } from '../stores/settings'
@@ -24,19 +26,42 @@ const settings = useSettingsStore()
 const ui = useUiStore()
 const query = ref('')
 
+function reportError(e: unknown): void {
+  ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+}
+
 const filter = computed<'games' | 'all'>({
   get: () => (settings.settings.showAllWindows ? 'all' : 'games'),
-  set: (value) => void settings.update({ showAllWindows: value === 'all' }),
+  set: (value) => {
+    void settings.update({ showAllWindows: value === 'all' }).catch(reportError)
+  },
 })
 
 async function select(window: WindowInfo): Promise<void> {
-  if (isolation.live) return
-  await isolation.selectTarget(window)
-  const blocked = (isolation.check?.blockers.length ?? 0) > 0
+  if (isolation.live || isolation.busyPhase) {
+    ui.toast({ tone: 'warning', title: t('apps.cannotChangeWhileRunning') })
+    return
+  }
+  let check: TargetCheck | null = null
+  try {
+    check = await isolation.selectTarget(window)
+  } catch (e) {
+    reportError(e)
+    return
+  }
+  const kind = lookupCompat(window.exeName)?.kind
+  const blocked = (check?.blockers.length ?? 0) > 0 || kind === 'blocked'
+  const warningBody = blocked
+    ? t('apps.cannotIsolate')
+    : kind === 'launcher'
+      ? t('compat.launcher')
+      : kind === 'online'
+        ? t('compat.online')
+        : null
   ui.toast({
-    tone: blocked ? 'warning' : 'success',
+    tone: warningBody ? 'warning' : 'success',
     title: t('apps.selectedToast', { name: window.title }),
-    body: blocked ? t('apps.cannotIsolate') : t('apps.canIsolate'),
+    body: warningBody ?? t('apps.canIsolate'),
     action: { label: t('apps.goToDashboard'), run: () => void router.push('/') },
   })
 }

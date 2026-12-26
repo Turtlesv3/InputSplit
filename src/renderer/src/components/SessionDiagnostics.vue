@@ -17,6 +17,14 @@ onBeforeUnmount(() => window.clearInterval(timer))
 // Reads per second, from the difference between two status updates (1 s apart).
 const previous = ref<{ reads: number; at: number } | null>(null)
 const rate = ref(0)
+const sessionIdentity = computed(
+  () =>
+    `${props.view.sessionId ?? 'none'}:${props.view.startedAt ?? 'none'}:${props.view.target?.pid ?? 'none'}`,
+)
+watch(sessionIdentity, () => {
+  previous.value = null
+  rate.value = 0
+})
 watch(
   () => (props.view.counters ? controllerReads(props.view.counters) : undefined),
   (reads) => {

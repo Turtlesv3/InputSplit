@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { AppWindow, Check, SearchX, ShieldAlert } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { WindowInfo } from '@shared/domain'
 import { useCompatStore } from '../stores/compat'
 import { useWindowsStore } from '../stores/windows'
 import AppIcon from './AppIcon.vue'
 import UiBadge from './ui/UiBadge.vue'
-import UiButton from './ui/UiButton.vue'
 import UiEmptyState from './ui/UiEmptyState.vue'
 
 const props = defineProps<{
@@ -71,6 +70,31 @@ function badges(window: WindowInfo): string[] {
 function isSelected(window: WindowInfo): boolean {
   return window.pid === props.selectedPid && window.hwnd === props.selectedHwnd
 }
+
+const activeIndex = ref(0)
+watch(
+  () => visible.value.length,
+  (length) => {
+    if (activeIndex.value >= length) activeIndex.value = 0
+  },
+)
+
+function onListKeydown(event: KeyboardEvent): void {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const options = Array.from(
+    (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="option"]'),
+  )
+  if (options.length === 0) return
+  event.preventDefault()
+  const current = options.indexOf(document.activeElement as HTMLElement)
+  let next = current < 0 ? activeIndex.value : current
+  if (event.key === 'ArrowDown') next = (next + 1) % options.length
+  else if (event.key === 'ArrowUp') next = (next - 1 + options.length) % options.length
+  else if (event.key === 'Home') next = 0
+  else next = options.length - 1
+  activeIndex.value = next
+  options[next]?.focus()
+}
 </script>
 
 <template>
@@ -80,19 +104,21 @@ function isSelected(window: WindowInfo): boolean {
       class="flex flex-col gap-1"
       role="listbox"
       :aria-label="$t('apps.title')"
+      @keydown="onListKeydown"
     >
       <li
-        v-for="window in visible"
+        v-for="(window, index) in visible"
         :key="`${window.pid}-${window.hwnd}`"
         role="option"
         :aria-selected="isSelected(window)"
-        tabindex="0"
+        :tabindex="index === activeIndex ? 0 : -1"
         class="group flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors outline-none focus-visible:border-accent/60"
         :class="
           isSelected(window)
             ? 'border-accent/35 bg-accent-soft'
             : 'border-transparent hover:border-line hover:bg-surface-2'
         "
+        @focus="activeIndex = index"
         @click="emit('select', window)"
         @keydown.enter.prevent="emit('select', window)"
         @keydown.space.prevent="emit('select', window)"
@@ -131,15 +157,13 @@ function isSelected(window: WindowInfo): boolean {
         >
           <Check class="size-4" aria-hidden="true" /> {{ $t('apps.selected') }}
         </span>
-        <UiButton
+        <span
           v-else
-          size="sm"
-          variant="ghost"
-          class="opacity-0 group-hover:opacity-100"
-          tabindex="-1"
+          aria-hidden="true"
+          class="pointer-events-none inline-flex h-7 items-center rounded-md px-2.5 text-[12.5px] font-medium whitespace-nowrap text-text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
         >
           {{ $t('apps.select') }}
-        </UiButton>
+        </span>
       </li>
     </ul>
 

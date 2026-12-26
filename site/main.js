@@ -151,21 +151,52 @@
   if (box) {
     const img = box.querySelector('img')
     const caption = box.querySelector('p')
-    const close = () => box.classList.remove('open')
+    const closeButton = box.querySelector('button')
+    let opener = null
+    const isOpen = () => box.classList.contains('open')
+    const close = () => {
+      if (!isOpen()) return
+      box.classList.remove('open')
+      if (opener && typeof opener.focus === 'function') opener.focus()
+      opener = null
+    }
     document.querySelectorAll('[data-full]').forEach((el) => {
       el.addEventListener('click', () => {
+        opener = document.activeElement
         img.src = el.dataset.full
         img.alt = el.dataset.caption || ''
         caption.textContent = el.dataset.caption || ''
         box.classList.add('open')
-        box.querySelector('button').focus()
+        closeButton.focus()
       })
     })
     box.addEventListener('click', (e) => {
       if (e.target !== img) close()
     })
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') close()
+      if (!isOpen()) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        close()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusable = [
+        ...box.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])'),
+      ]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!box.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
     })
   }
 

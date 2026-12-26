@@ -1,7 +1,7 @@
 /**
  * The FPS and input-latency overlay, shown on the screen of an isolated game.
  *
- * LB + RB + Menu on a controller turns it on or off for that player's game. While it is on,
+ * Hold LB + RB, then tap Menu on a controller to turn it on or off for that player's game. While it is on,
  * the hook DLL counts the game's frames (it hooks the Present calls the first time) and
  * every status message turns into one refresh of the overlay. The overlay window itself
  * (OverlayScreen) is a click-through, never-focused window on the game's monitor.
@@ -53,6 +53,8 @@ export class OverlayService {
   private readonly active = new Map<Seat, SeatOverlay>()
   private readonly gameWindows = new Map<number, number>()
   private busy = false
+  /** Incremented by closeAll() to cancel overlay start-ups that are still in flight. */
+  private generation = 0
 
   constructor(
     private readonly options: {
@@ -101,6 +103,7 @@ export class OverlayService {
 
   /** Hides every overlay at once and stops the frame counters. */
   closeAll(): void {
+    this.generation++
     for (const seat of [...this.active.keys()]) void this.turnOff(seat)
   }
 
@@ -109,15 +112,19 @@ export class OverlayService {
     const view = this.options.seats.get(seat)
     if (view.phase !== 'running' || view.sessionId === null) return false
     const sessionId = view.sessionId
+    const generation = this.generation
     try {
       await backend.request('setFrameStats', { sessionId, enabled: true })
     } catch (error) {
       logger.warn(`FPS overlay: could not start the frame counter: ${String(error)}`)
       return false
     }
-    // The session may have ended while the helper was answering.
+    // The session may have ended, or closeAll() may have run, while the helper answered.
     const now = this.options.seats.get(seat)
-    if (now.phase !== 'running' || now.sessionId !== sessionId) return false
+    if (now.phase !== 'running' || now.sessionId !== sessionId || generation !== this.generation) {
+      await backend.request('setFrameStats', { sessionId, enabled: false }, 5_000).catch(() => {})
+      return false
+    }
     const overlay: SeatOverlay = {
       sessionId,
       previous: null,
@@ -127,7 +134,10 @@ export class OverlayService {
       sincePlaced: 0,
     }
     this.active.set(seat, overlay)
-    overlay.refreshHz = screen.show(seat, await this.monitorOf(sessionId))
+    const monitor = await this.monitorOf(sessionId)
+    // The overlay was closed while its monitor was being looked up: never show it now.
+    if (this.active.get(seat) !== overlay) return false
+    overlay.refreshHz = screen.show(seat, monitor)
     screen.update(seat, this.content(overlay, null))
     logger.info(`FPS overlay on for player ${seat + 1}`)
     return true

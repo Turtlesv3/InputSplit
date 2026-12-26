@@ -26,6 +26,8 @@ import UiDialog from '../components/ui/UiDialog.vue'
 import UiEmptyState from '../components/ui/UiEmptyState.vue'
 import UiIconButton from '../components/ui/UiIconButton.vue'
 import UiTooltip from '../components/ui/UiTooltip.vue'
+import { errorCode } from '../api'
+import { errorText } from '../i18n'
 import { FEATURE_META } from '../lib/features'
 import { formatPlaytime, formatRelativeDate } from '../lib/format'
 import { useAutomationStore } from '../stores/automation'
@@ -50,7 +52,12 @@ const libraryOpen = ref(false)
 const prefill = ref<{ name: string; exeName: string; exePath: string } | null>(null)
 const deleting = ref<Profile | null>(null)
 const deleteOpen = ref(false)
+const deletingBusy = ref(false)
 const applying = ref<string | null>(null)
+
+function reportError(e: unknown): void {
+  ui.toast({ tone: 'danger', title: t('errors.title'), body: errorText(errorCode(e)) })
+}
 
 function edit(profile: Profile | null): void {
   editing.value = profile
@@ -88,11 +95,21 @@ function askDelete(profile: Profile): void {
 }
 
 async function confirmDelete(): Promise<void> {
-  if (deleting.value) await profiles.remove(deleting.value.id)
-  deleteOpen.value = false
+  if (!deleting.value || deletingBusy.value) return
+  deletingBusy.value = true
+  try {
+    await profiles.remove(deleting.value.id)
+    deleteOpen.value = false
+    deleting.value = null
+  } catch (e) {
+    reportError(e)
+  } finally {
+    deletingBusy.value = false
+  }
 }
 
 async function apply(profile: Profile): Promise<void> {
+  if (applying.value !== null) return
   applying.value = profile.id
   try {
     await windows.refresh()
@@ -109,6 +126,8 @@ async function apply(profile: Profile): Promise<void> {
         body: t('profiles.notRunning', { exe: profile.exeName }),
       })
     }
+  } catch (e) {
+    reportError(e)
   } finally {
     applying.value = null
   }
@@ -129,7 +148,7 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => void profiles.load())
+onMounted(() => void profiles.load().catch(reportError))
 </script>
 
 <template>
@@ -197,23 +216,44 @@ onMounted(() => void profiles.load())
             {{
               profile.lastUsedAt
                 ? $t('profiles.lastUsed', {
-                    date: formatRelativeDate(profile.lastUsedAt, Date.now(), locale),
+                    date: formatRelativeDate(profile.lastUsedAt, now, locale),
                   })
                 : $t('profiles.neverUsed')
             }}
           </span>
           <div class="flex flex-wrap justify-end gap-2">
-            <UiButton
-              size="sm"
-              variant="ghost"
-              :icon="SlidersHorizontal"
-              :loading="applying === profile.id"
-              :disabled="isolation.live && isolation.freeSeat === null"
-              @click="apply(profile)"
+            <UiTooltip
+              :text="
+                isolation.live && isolation.freeSeat === null
+                  ? $t('profiles.busyReason')
+                  : $t('profiles.apply')
+              "
             >
-              {{ $t('profiles.apply') }}
-            </UiButton>
-            <UiTooltip :text="$t('automation.playHint')">
+              <span>
+                <UiButton
+                  size="sm"
+                  variant="ghost"
+                  :icon="SlidersHorizontal"
+                  :loading="applying === profile.id"
+                  :disabled="
+                    (isolation.live && isolation.freeSeat === null) ||
+                    (applying !== null && applying !== profile.id)
+                  "
+                  @click="apply(profile)"
+                >
+                  {{ $t('profiles.apply') }}
+                </UiButton>
+              </span>
+            </UiTooltip>
+            <UiTooltip
+              :text="
+                isolation.freeSeat === null
+                  ? $t('profiles.busyReason')
+                  : automation.state.phase !== 'idle'
+                    ? $t('automation.playBusy')
+                    : $t('automation.playHint')
+              "
+            >
               <span>
                 <UiButton
                   size="sm"
@@ -254,7 +294,7 @@ onMounted(() => void profiles.load())
     >
       <template #footer>
         <UiButton variant="ghost" @click="deleteOpen = false">{{ $t('common.cancel') }}</UiButton>
-        <UiButton variant="danger" :icon="Trash2" @click="confirmDelete">{{
+        <UiButton variant="danger" :icon="Trash2" :loading="deletingBusy" @click="confirmDelete">{{
           $t('common.delete')
         }}</UiButton>
       </template>
