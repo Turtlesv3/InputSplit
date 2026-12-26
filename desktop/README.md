@@ -29,8 +29,9 @@ dotnet build desktop\InputSplit.sln -c Release
 dotnet run --project desktop\src\InputSplit.App\InputSplit.App.csproj -c Release
 ```
 
-`build.ps1` builds the solution, runs the smoke harness, publishes the app and stages a
-runnable folder with the native binaries and installer scripts:
+`build.ps1` builds the solution, runs the smoke harness, publishes the app as one
+self-contained single-file `InputSplit.exe` (helper, pad CLI and hook DLLs embedded as
+resources) and stages it with the installer scripts:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1
@@ -54,13 +55,11 @@ product.json
 install.ps1, install.cmd
 uninstall.ps1
 LICENSE, THIRD_PARTY_NOTICES.md
-native\inputsplit-helper.exe
-native\inputsplit-pad.exe
-native\InputSplitHook64.dll
-native\InputSplitHook32.dll
 ```
 
-The zip has the same layout with `InputSplit.exe` at its root. The native file names are read
+The zip has the same layout with `InputSplit.exe` at its root. `InputSplit.exe` embeds the
+native helper, pad CLI and both hook DLLs; on first launch (and after an update) it extracts
+them to `%LOCALAPPDATA%\InputSplit\native\<version>`. The native file names are read
 from `product.json` (`helperExe`, `padExe`, `hookDll64`, `hookDll32`); `npm test` verifies
 they match `nativeFiles`.
 
@@ -242,8 +241,10 @@ success. The expected focus is described in `..\docs\TESTING.md`.
 
 - Data and logs: `%APPDATA%\inputsplit\`. Update downloads/checksum files:
   `%LOCALAPPDATA%\InputSplit\updates`.
-- The helper is located through `INPUTSPLIT_HELPER_PATH` first, then `native\` next to the
-  executable, then `resources\native\` and `native\build\bin\` above the output folder.
+- The helper is located through `INPUTSPLIT_HELPER_PATH` first, then embedded native files
+  extracted to `%LOCALAPPDATA%\InputSplit\native\<version>` (preferred over any leftover
+  `native\` folder from an older install), then `native\` next to the executable, then
+  `resources\native\` and `native\build\bin\` above the output folder.
 - `Retry helper` in the header restarts the helper after it crashes or is stopped.
 - The controller shortcut (hold LB + RB, then tap View) works in the background; it starts or
   stops isolation through the same view model as the Dashboard button. Hold LB + RB, then tap
