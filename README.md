@@ -14,8 +14,6 @@ Free and open source · Windows 10/11 · MIT License
 
 </div>
 
-![InputSplit: one PC, two people. One plays, one works.](site/assets/social-preview.png)
-
 > [!NOTE]
 > **Version 0.1.x.** Tested on real Windows by two people at once: one played on the TV with a
 > controller while the other kept working on the monitors. InputSplit is made for
@@ -65,8 +63,8 @@ Once a game has a profile, it gets even simpler:
 
 - **Add from library** on the Profiles page lists the games installed through Steam, Epic
   Games and GOG Galaxy, so you pick a game instead of hunting for its `.exe`.
-- **Play** on a profile (or in the tray menu) starts the game and isolates it as soon as its
-  window appears. Profiles can also start isolation **automatically** whenever the game opens.
+- **Play from the tray** starts a profile's game and isolates it as soon as its window
+  appears. Profiles can also start isolation **automatically** whenever the game opens.
 - **From the couch:** hold **LB + RB**, then tap **View** to start or stop isolation. The
   controller vibrates once when isolation is on and twice when it is off.
 - **FPS and input latency:** hold **LB + RB**, then tap **Menu** in a game to show or hide
@@ -76,21 +74,21 @@ Once a game has a profile, it gets even simpler:
   on top, which software cannot measure.
 - **Tray:** closing the window keeps InputSplit in the tray, where you can start a profile,
   stop isolation or quit. It can also **start with Windows**, hidden in the tray.
-- Windows **notifications** when isolation starts or ends.
+- Windows **notifications** when isolation starts or ends while InputSplit is in the
+  background.
 - **Updates:** InputSplit checks GitHub for new versions, downloads them in the background
   and installs them when you restart it.
-- The game picker marks launchers, online games and games that worked (or not) the last time
-  on this PC.
+- The dashboard flags launchers, online games and games that worked (or not) the last time on
+  this PC.
 - Each profile shows how long the game has been **played** with InputSplit.
 - **Backup:** Settings → Backup exports profiles, settings and play time to a file and imports
   them on another PC.
 - **Report a problem** (About or Settings) saves a diagnostics report and opens a GitHub issue
   with the details filled in.
-- **Two players:** turn on Settings → Controller → **Two players** to isolate two games at
-  once, each locked to its own controller. The dashboard gets a tab per player, and each
-  player's controller shortcut starts or stops their own game. For the **same game on both
-  screens**, press **Play** on its profile again: InputSplit starts a second copy for the other
-  player with a free controller and screen (if the game allows two copies).
+- **Two players:** turn on **Two players** in Settings to isolate two games at once, each
+  locked to its own controller. The dashboard gets a tab per player: a player's controller
+  shortcut stops the game that controller is playing, or starts isolation for the free player's
+  selected game.
 
 ### Controller problems it fixes
 
@@ -98,7 +96,7 @@ The **Controllers** page also helps with the usual gamepad trouble on Windows. E
 below applies only inside isolated games; the controller and other programs stay unchanged.
 
 - **Double input:** warns when a controller reaches games twice (Steam Input, DS4Windows,
-  reWASD and similar) and says what to turn off.
+  reWASD and similar) and lists the programs to close.
 - **Stick drift:** dead zones for each stick and the triggers, with a live readout of how far a
   released stick rests off-centre.
 - **Button remapping:** any button can act as another or be turned off (swap A and B in one
@@ -112,17 +110,6 @@ below applies only inside isolated games; the controller and other programs stay
 - **Warnings on the TV** when the controller disconnects or its battery runs low.
 - **Xbox button:** does not open Game Bar over an isolated game (Settings, on by default).
 - **Polling rate:** measures how many updates per second the controller sends.
-
-<table>
-<tr>
-<td><img src="docs/screenshots/game-picker.png" alt="Choosing a game" /></td>
-<td><img src="docs/screenshots/controllers.png" alt="Controller test" /></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/display-picker.png" alt="Choosing the TV" /></td>
-<td><img src="docs/screenshots/dashboard-light.png" alt="Light theme" /></td>
-</tr>
-</table>
 
 ## How it works (short version)
 
@@ -158,9 +145,9 @@ Loading code into another program is also how some cheats work. InputSplit:
 - never tries to hide from an anti-cheat or get around it;
 - works reliably only in **single-player / offline** games.
 
-You can turn anti-cheat protection off in **Settings → Safety** if you want to decide for
-yourself. InputSplit then shows a warning when you switch it off, and again before every start
-of an online game or a game with anti-cheat. Read it carefully: **the game can ban your
+You can turn **Anti-cheat protection** off in Settings if you want to decide for yourself.
+InputSplit then shows a warning when you switch it off, and again before every start of an
+online game or a game with anti-cheat. Read it carefully: **the game can ban your
 account, sometimes days later and permanently**, and some anti-cheats stop the game from
 starting or close it anyway. Nothing about how InputSplit works changes, so the anti-cheat sees
 exactly what it would see with the protection on. You take that risk yourself.
@@ -172,9 +159,9 @@ releases are code-signed.
 
 InputSplit has no accounts, ads, analytics or telemetry. The only network requests it makes are
 update checks and downloads from GitHub (`api.github.com` and the release files on
-`github.com`); turn them off in **Settings → Updates**. **Report a problem** saves a report on
-your PC and opens a GitHub issue page in your browser; nothing is sent until you submit that
-issue yourself.
+`github.com`); turn them off with **Update automatically** in Settings. **Report a problem**
+saves a report on your PC and opens a GitHub issue page in your browser; nothing is sent until
+you submit that issue yourself.
 
 ## Known limitations
 
@@ -191,11 +178,10 @@ issue yourself.
   second one.
 - **Controller as keyboard** works in games that read keys from window messages or key-state
   queries, not in games that read the keyboard through Raw Input or DirectInput.
-- A **second copy of the same game** starts only if the game allows it; InputSplit does not
-  change the game to make it.
 - InputSplit requests no administrator rights. If it is started as administrator, the
-  unsigned helper and hook DLLs are loaded with those rights from the install folder; run an
-  elevated copy only from a folder standard users cannot modify.
+  unsigned helper and hook DLLs extracted under `%LOCALAPPDATA%\InputSplit\native\<version>`
+  load with those rights; only run an elevated copy from an administrator account and install
+  folder that standard users cannot modify.
 
 ## Install
 
@@ -215,9 +201,9 @@ helper, the pad CLI and both hook DLLs are embedded, so nothing else has to be i
 first launch (and after an update) it extracts the native files to
 `%LOCALAPPDATA%\InputSplit\native\<version>`. Installed copies keep themselves up to date:
 InputSplit checks GitHub Releases in the background, downloads the verified update and
-installs it when you restart (Settings › Updates). On first start or after an update Windows
-may show SmartScreen or an antivirus warning because the build is not code-signed yet; choose
-**More info → Run anyway** if the zip came from the release page above.
+installs it when you restart (**Update automatically** in Settings). On first start or after
+an update Windows may show SmartScreen or an antivirus warning because the build is not
+code-signed yet; choose **More info → Run anyway** if the zip came from the release page above.
 
 With [Scoop](https://scoop.sh):
 
@@ -296,8 +282,7 @@ and uses [MinHook](https://github.com/TsudaKageyu/minhook) and
 ## Support
 
 InputSplit is free. If it saves your evenings on the couch, you can
-[support the author on Donatello ❤](https://donatello.to/Narkotroll). Cards from most countries work. There is also a
-**Support the author** button in the app's sidebar.
+[support the author on Donatello ❤](https://donatello.to/Narkotroll). Cards from most countries work.
 
 ## License
 
