@@ -63,8 +63,8 @@ Once a game has a profile, it gets even simpler:
 
 - **Add from library** on the Profiles page lists the games installed through Steam, Epic
   Games and GOG Galaxy, so you pick a game instead of hunting for its `.exe`.
-- **Play from the tray** starts a profile's game and isolates it as soon as its window
-  appears. Profiles can also start isolation **automatically** whenever the game opens.
+- **Play** on a profile (or in the tray menu) starts the game and isolates it as soon as its
+  window appears. Profiles can also start isolation **automatically** whenever the game opens.
 - **From the couch:** hold **LB + RB**, then tap **View** to start or stop isolation. The
   controller vibrates once when isolation is on and twice when it is off.
 - **FPS and input latency:** hold **LB + RB**, then tap **Menu** in a game to show or hide
@@ -78,8 +78,8 @@ Once a game has a profile, it gets even simpler:
   background.
 - **Updates:** InputSplit checks GitHub for new versions, downloads them in the background
   and installs them when you restart it.
-- The dashboard flags launchers, online games and games that worked (or not) the last time on
-  this PC.
+- The game picker marks launchers, online games and games that worked (or not) the last time
+  on this PC. The dashboard also flags them for the chosen game.
 - Each profile shows how long the game has been **played** with InputSplit.
 - **Backup:** Settings → Backup exports profiles, settings and play time to a file and imports
   them on another PC.
@@ -88,7 +88,9 @@ Once a game has a profile, it gets even simpler:
 - **Two players:** turn on **Two players** in Settings to isolate two games at once, each
   locked to its own controller. The dashboard gets a tab per player: a player's controller
   shortcut stops the game that controller is playing, or starts isolation for the free player's
-  selected game.
+  selected game. For the **same game on both screens**, press **Play** on its profile again:
+  InputSplit starts a second copy for the other player with a free controller and screen (if the
+  game allows two copies).
 
 ### Controller problems it fixes
 
@@ -178,6 +180,8 @@ you submit that issue yourself.
   second one.
 - **Controller as keyboard** works in games that read keys from window messages or key-state
   queries, not in games that read the keyboard through Raw Input or DirectInput.
+- A **second copy of the same game** starts only if the game allows it; InputSplit does not
+  change the game to make it.
 - InputSplit requests no administrator rights. If it is started as administrator, the
   unsigned helper and hook DLLs extracted under `%LOCALAPPDATA%\InputSplit\native\<version>`
   load with those rights; only run an elevated copy from an administrator account and install
@@ -282,7 +286,8 @@ and uses [MinHook](https://github.com/TsudaKageyu/minhook) and
 ## Support
 
 InputSplit is free. If it saves your evenings on the couch, you can
-[support the author on Donatello ❤](https://donatello.to/Narkotroll). Cards from most countries work.
+[support the author on Donatello ❤](https://donatello.to/Narkotroll). Cards from most countries work. There is also a
+**Support the author** button in the app's sidebar.
 
 ## License
 

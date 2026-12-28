@@ -14,7 +14,7 @@ and limitations.
   dark/light themes, settings, logs and about.
 - **Built-in updates:** checks GitHub Releases, downloads the
   `InputSplit-Desktop-<version>-win-x64.zip` and its `.sha256`, verifies the digest and
-  installs it on restart (Settings › Updates, automatic checks can be turned off).
+  installs it on restart (**Update automatically** in Settings; automatic checks can be turned off).
 - **Backup and support:** export/import profiles, person-level settings and play time, and
   **Report a problem** which saves a redacted diagnostics report and opens a prefilled GitHub
   issue.

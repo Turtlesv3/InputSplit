@@ -84,9 +84,9 @@ entry while keeping `%APPDATA%\inputsplit\` (settings, profiles, play time, logs
 Installed copies check GitHub Releases in the background, download
 `<name>-Desktop-<version>-win-x64.zip` and its `.sha256`, verify the SHA-256 digest, extract
 to `%TEMP%\InputSplit-update`, and on restart wait for the app to exit, replace the install
-folder with robocopy and start the new version. Settings › Updates exposes the check now
-button, download progress, install-on-restart and automatic checks; the release notes URL and
-releases API come from `product.json`.
+folder with robocopy and start the new version. **Update automatically**, **Check now** and
+the install-on-restart button in Settings cover automatic checks and updates; the release notes
+URL and releases API come from `product.json`.
 
 ## Command line switches
 

@@ -186,8 +186,8 @@ infers success.
 `Seats.cs` (`desktop/src/InputSplit.Core/Seats.cs`) holds `SeatRules` and `SeatCoordinator`:
 one `IsolationSession` per seat (player 1, player 2) over a shared `HelperClient`; each seat
 ignores helper events for the other seat's session id, so the helper and the hook DLL need
-nothing new. Seat 0 is always usable; seat 1 only while **Settings → Controller → Two
-players** is on (default off), and `SeatCoordinator` refuses seat 1 with `forbidden`
+nothing new. Seat 0 is always usable; seat 1 only while **Two players** in Settings
+is on (default off), and `SeatCoordinator` refuses seat 1 with `forbidden`
 otherwise. `SeatRules` refuses against any other taken seat: `sameGame` (same pid),
 `controllerShared` (either game reads every controller — no slot lock or
 `xinputBackground` off) and `controllerInUse` (same locked slot). The same rules disable
@@ -291,7 +291,7 @@ the fail-safe chain).
 - A running anti-cheat driver service that is not tied to the target (for example an
   always-on driver such as Riot Vanguard) does not block unrelated games. The helper reports
   it as an `antiCheatService` warning instead of a blocker.
-- Anti-cheat refusal is a user setting (Settings → Safety, on by default). When it is off,
+- Anti-cheat refusal is a user setting (**Anti-cheat protection** in Settings, on by default). When it is off,
   the app passes `allowAntiCheat` to `checkTarget` / `startIsolation`, the helper reports the
   anti-cheat as a warning instead of a blocker, and the app asks the user to accept the ban
   risk before every online or anti-cheat game. Injection itself is unchanged; nothing is
