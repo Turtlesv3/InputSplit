@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: narkotrxll.InputSplit
+PackageVersion: 0.1.34
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: InputSplit.exe
+    PortableCommandAlias: inputsplit
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+ReleaseDate: 2026-12-28
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Turtlesv3/InputSplit/releases/download/v0.1.34/InputSplit-Desktop-0.1.34-win-x64.zip
+    InstallerSha256: 443BACE26E221DCE67B3C4605E714D378603D76936681549FBD8296984FBCC0F
+ManifestType: installer
+ManifestVersion: 1.28.0
