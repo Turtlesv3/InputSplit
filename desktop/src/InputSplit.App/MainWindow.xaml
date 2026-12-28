@@ -273,6 +273,13 @@
                             <TextBlock Text="Diagnostics" Style="{StaticResource NavLabel}" />
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource SidebarActionButton}" Command="{Binding SupportAuthorCommand}"
+                            AutomationProperties.Name="Support the author" ToolTip="Support the author on Donatello">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEB51;" Style="{StaticResource SidebarActionIcon}" FontSize="14" />
+                            <TextBlock Text="Support the author" Style="{StaticResource NavLabel}" />
+                        </StackPanel>
+                    </Button>
                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="11,9"
                             Visibility="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisibility}}">

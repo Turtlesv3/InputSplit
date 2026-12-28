@@ -58,6 +58,35 @@ public static class SeatRules
         request.Target.Pid,
         request.Features.XInputSlotLock ? request.ControllerSlot : null,
         request.Features.XInputBackground);
+
+    /// <summary>True when a taken seat is already playing <paramref name="exeName"/>.</summary>
+    public static bool PlaysExe(IReadOnlyList<SessionSnapshot> seats, string exeName) =>
+        seats.Any(view => IsSeatTaken(view) && view.Target is not null &&
+                          string.Equals(view.Target.ExeName, exeName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A controller for a second copy of the same game: the profile's own slot while no other
+    /// seat uses it, otherwise a free connected slot.
+    /// </summary>
+    public static int? SecondCopySlot(int? profileSlot, IEnumerable<int?> usedSlots, IEnumerable<int> connectedSlots)
+    {
+        var used = usedSlots.Where(slot => slot is not null).Select(slot => slot!.Value).ToHashSet();
+        if (profileSlot is int own && !used.Contains(own)) return own;
+        foreach (var slot in connectedSlots)
+            if (!used.Contains(slot)) return slot;
+        return null;
+    }
+
+    /// <summary>
+    /// A screen for a second copy of the same game: the profile's own while no other seat uses
+    /// it, otherwise a free secondary screen. Null leaves the game window where it opens.
+    /// </summary>
+    public static string? SecondCopyDisplay(string? profileDisplayId, IEnumerable<string?> usedDisplays, IReadOnlyList<DisplayInfo> displays)
+    {
+        var used = usedDisplays.Where(id => !string.IsNullOrEmpty(id)).ToHashSet(StringComparer.OrdinalIgnoreCase)!;
+        if (profileDisplayId is null || !used.Contains(profileDisplayId)) return profileDisplayId;
+        return displays.FirstOrDefault(d => !d.IsPrimary && !used.Contains(d.Id))?.Id;
+    }
 }
 
 /// <summary>Which seat changed and what its snapshot now is.</summary>

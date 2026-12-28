@@ -143,19 +143,34 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding LastUsedText}" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
-                                    <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Padding="14,7" FontSize="12.5"
-                                            Command="{Binding DataContext.ApplyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}"
-                                            IsEnabled="{Binding CanApply}"
-                                            ToolTip="{Binding ApplyHint}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            AutomationProperties.Name="{Binding Name}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE768;" FontFamily="{DynamicResource IconFont}" FontSize="11"
-                                                       VerticalAlignment="Center" Margin="0,0,7,0" />
-                                            <TextBlock Text="{Binding ApplyLabel}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Button Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0"
+                                                Command="{Binding DataContext.ApplyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding CanApply}"
+                                                ToolTip="{Binding ApplyHint}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="Apply profile">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8FB;" FontFamily="{DynamicResource IconFont}" FontSize="11"
+                                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBlock Text="{Binding ApplyLabel}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource PrimaryButton}" Padding="14,7" FontSize="12.5"
+                                                Command="{Binding DataContext.PlayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding CanPlay}"
+                                                ToolTip="{Binding PlayHint}"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.Name="{Binding Name}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE768;" FontFamily="{DynamicResource IconFont}" FontSize="11"
+                                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBlock Text="{Binding PlayLabel}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                             </Grid>
                         </Border>

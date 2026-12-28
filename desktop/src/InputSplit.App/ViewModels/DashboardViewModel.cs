@@ -607,6 +607,7 @@ public sealed class DashboardViewModel : ObservableObject
                                (w.Elevated ? " · elevated" : "") +
                                (w.Accessible ? "" : " · protected"),
                     Badge = w.IsLikelyGame ? "Game" : w.IsForeground ? "Foreground" : "",
+                    Marks = BuildGameMarks(w.ExeName),
                     Glyph = "\uE7FC",
                 })
                 .ToList();
@@ -639,6 +640,35 @@ public sealed class DashboardViewModel : ObservableObject
         {
             SetTargetFromSelection(chosen);
         }
+    }
+
+    /// <summary>Compatibility marks for one game picker row: built-in list first, then history.</summary>
+    private List<BadgeItem> BuildGameMarks(string exeName)
+    {
+        var marks = new List<BadgeItem>();
+        var kind = CompatCatalog.Lookup(exeName)?.Kind;
+        if (kind is not null)
+        {
+            var (tone, text) = kind switch
+            {
+                "blocked" => ("danger", "Protected"),
+                "online" => ("warning", "Online"),
+                "launcher" => ("warning", "Launcher"),
+                _ => ("neutral", ""),
+            };
+            if (text.Length > 0) marks.Add(new BadgeItem { Text = text, Tone = tone });
+            return marks;
+        }
+        var outcome = _host.Compat.Get(exeName)?.Outcome;
+        var (historyTone, historyText) = outcome switch
+        {
+            "works" => ("success", "Worked before"),
+            "limited" => ("info", "Limited before"),
+            "failed" => ("warning", "Failed before"),
+            _ => ("neutral", ""),
+        };
+        if (historyText.Length > 0) marks.Add(new BadgeItem { Text = historyText, Tone = historyTone });
+        return marks;
     }
 
     private Task ChooseControllerAsync()

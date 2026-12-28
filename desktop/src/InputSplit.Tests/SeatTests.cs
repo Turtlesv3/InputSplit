@@ -9,6 +9,7 @@ internal static class SeatTests
     public static void Register(TestRunner runner)
     {
         runner.Add("SeatRules taken phases and conflict matrix", RulesMatrix);
+        runner.Add("SeatRules second copy placement", SecondCopyRules);
         runner.AddAsync("SeatCoordinator lifecycle, conflicts and event isolation", CoordinatorLifecycle);
     }
 
@@ -82,6 +83,32 @@ internal static class SeatTests
         t.Eq(SeatRules.CandidateFor(unlocked).ControllerSlot, null, "CandidateFor null slot when lock off");
         var noBackground = TestSupport.Request(5, slot: 2, xinputBackground: false);
         t.Eq(SeatRules.CandidateFor(noBackground).ReadsController, false, "CandidateFor reads false when xinputBackground off");
+    }
+
+    private static void SecondCopyRules(TestContext t)
+    {
+        t.Eq(SeatRules.PlaysExe([Snap(IsolationPhase.Running, 50)], "game50.exe"), true, "taken seat plays exe case-insensitively");
+        t.Eq(SeatRules.PlaysExe([Snap(IsolationPhase.Idle, 50)], "game50.exe"), false, "idle seat does not play exe");
+        t.Eq(SeatRules.PlaysExe([Snap(IsolationPhase.Running, 50)], "other.exe"), false, "other exe is not a second copy");
+
+        t.Eq(SeatRules.SecondCopySlot(2, [0], [0, 1, 2]), 2, "profile slot stays when the other seat uses another slot");
+        t.Eq(SeatRules.SecondCopySlot(0, [0], [0, 2]), 2, "used profile slot falls back to the first free connected slot");
+        t.Eq(SeatRules.SecondCopySlot(null, [0], [0, 1]), 1, "any-controller profile gets the first free connected slot");
+        t.Eq(SeatRules.SecondCopySlot(0, [0, null], [0, 1]), 1, "null slots do not block a free slot");
+        t.Eq(SeatRules.SecondCopySlot(null, [0, 1], [0, 1]), null, "no free connected slot yields null");
+        t.Eq(SeatRules.SecondCopySlot(0, [0], []), null, "no connected controllers yields null");
+
+        var displays = new List<DisplayInfo>
+        {
+            new() { Id = "DISPLAY1", Name = "Desk", IsPrimary = true },
+            new() { Id = "DISPLAY3", Name = "TV", IsPrimary = false },
+            new() { Id = "DISPLAY4", Name = "Side TV", IsPrimary = false },
+        };
+        t.Eq(SeatRules.SecondCopyDisplay("DISPLAY3", ["DISPLAY1"], displays), "DISPLAY3", "profile display stays when free");
+        t.Eq(SeatRules.SecondCopyDisplay("DISPLAY3", ["DISPLAY3"], displays), "DISPLAY4", "used display falls back to a free secondary screen");
+        t.Eq(SeatRules.SecondCopyDisplay("DISPLAY1", ["DISPLAY1"], displays), "DISPLAY3", "used primary falls back to a free secondary screen");
+        t.Eq(SeatRules.SecondCopyDisplay("DISPLAY4", ["DISPLAY3", "DISPLAY4"], displays), null, "no free secondary screen leaves the window in place");
+        t.Eq(SeatRules.SecondCopyDisplay(null, ["DISPLAY3"], displays), null, "profile without a display stays without one");
     }
 
     private static async Task CoordinatorLifecycle(TestContext t)

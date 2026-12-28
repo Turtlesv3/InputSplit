@@ -126,6 +126,7 @@ public sealed class PickerItem
     public string Title { get; init; } = "";
     public string Subtitle { get; init; } = "";
     public string Badge { get; init; } = "";
+    public IReadOnlyList<BadgeItem> Marks { get; init; } = [];
     public string Glyph { get; init; } = "\uE7FC";
     public bool Enabled { get; init; } = true;
 

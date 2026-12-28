@@ -50,10 +50,10 @@ public sealed class MainViewModel : ObservableObject
         Dashboard = new DashboardViewModel(host);
         Applications = new ApplicationsViewModel(host, Dashboard, SelectTargetFromApplications, () => Navigate("dashboard"), OpenProfileEditorFromSelection);
         Controllers = new ControllersViewModel(host);
-        Profiles = new ProfilesViewModel(host, Dashboard, () => Navigate("dashboard"));
+        Automatic = new AutomaticStartWatcher(host, (profile, window, seat) => Dashboard.ApplyProfile(profile, window, seat));
+        Profiles = new ProfilesViewModel(host, Dashboard, () => Navigate("dashboard"), Automatic);
         SettingsPage = new SettingsViewModel(host);
         About = new AboutViewModel(host);
-        Automatic = new AutomaticStartWatcher(host, (profile, window, seat) => Dashboard.ApplyProfile(profile, window, seat));
 
         Dashboard.OpenDiagnosticsRequested += () => IsDiagnosticsOpen = true;
         Applications.OpenDiagnosticsRequested += () => IsDiagnosticsOpen = true;
@@ -69,6 +69,7 @@ public sealed class MainViewModel : ObservableObject
         GoSettingsCommand = new RelayCommand(() => Navigate("settings"));
         GoAboutCommand = new RelayCommand(() => Navigate("about"));
         OpenDiagnosticsCommand = new RelayCommand(() => IsDiagnosticsOpen = true);
+        SupportAuthorCommand = new RelayCommand(() => _host.OpenUrl(ProductInfo.DonateUrl));
         CloseDiagnosticsCommand = new RelayCommand(() => IsDiagnosticsOpen = false);
         RetryCommand = new AsyncRelayCommand(RetryAsync, () => _host.Helper.State.Status is BackendStatus.Crashed or BackendStatus.Unavailable, ReportError);
 
@@ -119,6 +120,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand GoSettingsCommand { get; }
     public RelayCommand GoAboutCommand { get; }
     public RelayCommand OpenDiagnosticsCommand { get; }
+    public RelayCommand SupportAuthorCommand { get; }
     public RelayCommand CloseDiagnosticsCommand { get; }
     public AsyncRelayCommand RetryCommand { get; }
 

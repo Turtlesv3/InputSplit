@@ -80,7 +80,7 @@ public sealed class AutomaticStartWatcher : IDisposable
     /// <summary>One pass of the automatic start (runs every few seconds while the app runs).</summary>
     public async Task CheckAsync()
     {
-        if (_disposed || _ticking) return;
+        if (_disposed || _ticking || _playing) return;
         var automatic = _host.Profiles.Profiles
             .Where(p => p.AutoStart)
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
@@ -192,7 +192,9 @@ public sealed class AutomaticStartWatcher : IDisposable
     }
 
     /// <summary>
-    /// Tray Play: isolates the profile's game, launching it first when it is not open.
+    /// Tray and profile Play: isolates the profile's game, launching it first when it is not
+    /// open. Pressing Play while the other player already runs the same game starts a second
+    /// copy with a free controller and screen.
     /// Throws InvalidOperationException with a user-facing message when it cannot start.
     /// </summary>
     public async Task PlayProfileAsync(string profileId)
@@ -204,16 +206,29 @@ public sealed class AutomaticStartWatcher : IDisposable
         if (_host.Helper.State.Status != BackendStatus.Ready)
             throw new InvalidOperationException("The InputSplit service is not running.");
         if (_host.Seats.FreeSeat(_host.Settings.TwoPlayers) is null)
+        {
+            if (!_host.Settings.TwoPlayers && SeatRules.PlaysExe(_host.Seats.All(), profile.ExeName))
+                throw new InvalidOperationException("This game is already isolated for the other player. Turn on Two players in Settings to run a second copy.");
             throw new InvalidOperationException("Every player is already playing. Stop one first.");
+        }
         _playing = true;
         try
         {
+            var views = _host.Seats.All();
+            var others = views.Where(SeatRules.IsSeatTaken).ToList();
+            var secondCopy = SeatRules.PlaysExe(views, profile.ExeName);
+            var placed = secondCopy ? await PlaceSecondCopyAsync(profile, others) : profile;
             var window = await FindWindowAsync(profile.ExeName);
             if (window is null)
             {
-                if (string.IsNullOrWhiteSpace(profile.ExePath) || !File.Exists(profile.ExePath))
-                    throw new InvalidOperationException($"{profile.ExeName} is not running. Start the game, then press Play again.");
-                Launch(profile.ExePath);
+                var exePath = placed.ExePath;
+                if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                {
+                    throw new InvalidOperationException(secondCopy
+                        ? "This profile does not know where the game is. Choose the game file in the profile."
+                        : $"{profile.ExeName} is not running. Start the game, then press Play again.");
+                }
+                Launch(exePath);
                 var deadline = Environment.TickCount64 + 180_000;
                 while (window is null && Environment.TickCount64 < deadline && !_disposed)
                 {
@@ -222,15 +237,22 @@ public sealed class AutomaticStartWatcher : IDisposable
                         throw new InvalidOperationException("The InputSplit service stopped while waiting for the game.");
                     window = await FindWindowAsync(profile.ExeName);
                 }
-                if (window is null) throw new InvalidOperationException("The game window did not appear in time.");
+                if (window is null)
+                {
+                    throw new InvalidOperationException(secondCopy
+                        ? "The game did not open a second copy. Some games allow only one copy at a time."
+                        : "The game window did not appear in time.");
+                }
             }
             var seat = _host.Seats.FreeSeat(_host.Settings.TwoPlayers)
                 ?? throw new InvalidOperationException("Every player is already playing. Stop one first.");
-            var request = BuildRequest(profile, window);
+            var request = BuildRequest(placed, window);
             if (HasConflict(seat, request))
                 throw new InvalidOperationException("Another player is already using that game or controller.");
-            _host.Log.Info($"Tray play for profile {profile.Name} ({profile.ExeName}, pid {window.Pid})");
-            _beforeStart?.Invoke(profile, window, seat);
+            _host.Log.Info(secondCopy
+                ? $"Play for profile {profile.Name} ({profile.ExeName}, pid {window.Pid}) as a second copy on controller slot {placed.ControllerSlot}"
+                : $"Play for profile {profile.Name} ({profile.ExeName}, pid {window.Pid})");
+            _beforeStart?.Invoke(placed, window, seat);
             try
             {
                 await _host.Profiles.MarkUsedAsync(profile.Id);
@@ -240,7 +262,7 @@ public sealed class AutomaticStartWatcher : IDisposable
                 _host.Log.Warn($"Could not mark profile as used: {ex.Message}");
             }
             if (!await StartForAsync(seat, request))
-                throw new InvalidOperationException("The game could not be isolated.");
+                throw new InvalidOperationException(secondCopy ? "The second copy could not be isolated." : "The game could not be isolated.");
         }
         finally
         {
@@ -248,12 +270,54 @@ public sealed class AutomaticStartWatcher : IDisposable
         }
     }
 
+    /// <summary>
+    /// The second copy gets the profile's controller and screen unless the other player
+    /// already has them; then a free connected controller and a free secondary screen.
+    /// </summary>
+    private async Task<ProfileRecord> PlaceSecondCopyAsync(ProfileRecord profile, IReadOnlyList<SessionSnapshot> others)
+    {
+        var usedSlots = others.Select(view => view.ControllerSlot).ToList();
+        var usedDisplays = others.Select(view => view.DisplayId).ToList();
+        var placed = profile.Clone();
+        if (placed.ControllerSlot is null || usedSlots.Contains(placed.ControllerSlot))
+        {
+            var list = await _host.Helper.RequestAsync<ControllerList>("listControllers");
+            var connected = list.Controllers
+                .Where(controller => controller.Connected)
+                .OrderBy(controller => controller.Slot)
+                .Select(controller => controller.Slot)
+                .ToList();
+            placed.ControllerSlot = SeatRules.SecondCopySlot(placed.ControllerSlot, usedSlots, connected);
+            if (placed.ControllerSlot is null)
+                throw new InvalidOperationException("Connect a controller for the second player.");
+        }
+        if (placed.DisplayId is not null && usedDisplays.Contains(placed.DisplayId, StringComparer.OrdinalIgnoreCase))
+        {
+            var list = await _host.Helper.RequestAsync<DisplayList>("listDisplays");
+            var displayId = SeatRules.SecondCopyDisplay(placed.DisplayId, usedDisplays, list.Displays);
+            placed.DisplayId = displayId;
+            placed.DisplayName = displayId is null
+                ? null
+                : list.Displays.FirstOrDefault(display => display.Id == displayId)?.Name;
+        }
+        return placed;
+    }
+
     private async Task<WindowInfo?> FindWindowAsync(string exeName)
     {
         try
         {
             var list = await _host.Helper.RequestAsync<WindowList>("listWindows", new { excludePids = new[] { Environment.ProcessId } });
-            return BestWindow(list.Windows, exeName);
+            // A window another player already plays is not a candidate: Play on the same game
+            // launches a fresh copy instead.
+            var taken = _host.Seats.All()
+                .Where(SeatRules.IsSeatTaken)
+                .Select(view => view.Target?.Pid)
+                .Where(pid => pid is not null)
+                .Select(pid => pid!.Value)
+                .ToHashSet();
+            var free = list.Windows.Where(window => !taken.Contains(window.Pid)).ToList();
+            return BestWindow(free, exeName);
         }
         catch (HelperException ex)
         {
