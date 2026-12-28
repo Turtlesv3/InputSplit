@@ -8,6 +8,8 @@
         FontFamily="{DynamicResource UiFont}"
         FontSize="13"
         UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         WindowStyle="None"
@@ -26,30 +28,38 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <views:DialogTitleBar />
-        <StackPanel Grid.Row="1" Margin="26,24,26,22">
-        <StackPanel Orientation="Horizontal">
-            <Border Width="40" Height="40" CornerRadius="11" Background="{DynamicResource WarningSoftBrush}">
-                <TextBlock Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="18"
-                           Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <StackPanel Grid.Row="1" Margin="26,20,26,22">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="11" VerticalAlignment="Top"
+                        Background="{DynamicResource WarningSoftBrush}">
+                    <TextBlock Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="18"
+                               Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Anti-cheat protection is off" Style="{StaticResource PageTitleText}" FontSize="20" TextWrapping="Wrap" />
+                    <TextBlock x:Name="GameText" Style="{StaticResource MutedText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+
+            <Border Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
+                    BorderThickness="1" CornerRadius="11" Padding="15,13" Margin="0,18,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextBrush}" LineHeight="19.5" />
+                    <TextBlock Text="Closing the game normally or stopping isolation does not remove the risk. Turn anti-cheat protection back on in Settings to avoid this prompt."
+                               Style="{StaticResource MutedText}" Margin="0,9,0,0" LineHeight="18.5" />
+                </StackPanel>
             </Border>
-            <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                <TextBlock Text="Anti-cheat protection is off" Style="{StaticResource PageTitleText}" FontSize="19" />
-                <TextBlock x:Name="GameText" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
-            </StackPanel>
-        </StackPanel>
 
-        <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="10" Padding="15,13" Margin="0,18,0,0">
-            <StackPanel>
-                <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextBrush}" LineHeight="19" />
-                <TextBlock Text="Closing the game normally or stopping isolation does not remove the risk. Turn anti-cheat protection back on in Settings to avoid this prompt."
-                           Style="{StaticResource MutedText}" Margin="0,9,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button x:Name="CancelButton" Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True"
+                        Padding="18,9" MinWidth="88" Margin="0,0,8,0" />
+                <Button x:Name="ConfirmButton" Style="{StaticResource DangerButton}" Content="Start anyway"
+                        Padding="18,9" MinWidth="88" Click="OnConfirmClick" />
             </StackPanel>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True" Padding="18,9" Margin="0,0,8,0" />
-            <Button x:Name="ConfirmButton" Style="{StaticResource DangerButton}" Content="Start anyway" Padding="18,9" Click="OnConfirmClick" />
-        </StackPanel>
         </StackPanel>
     </Grid>
 </Window>

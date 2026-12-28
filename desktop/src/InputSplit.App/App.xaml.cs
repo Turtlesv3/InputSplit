@@ -1,10 +1,15 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
+using InputSplit.App.Infrastructure;
 using InputSplit.App.Services;
 using InputSplit.App.ViewModels;
 using InputSplit.Core;
@@ -48,6 +53,7 @@ public partial class App : Application
     private DispatcherTimer? _windowBoundsTimer;
     private bool _windowPlacementReady;
     private bool _windowBoundsDirty;
+    private bool _appliedDarkTheme;
 
     [DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
@@ -116,6 +122,7 @@ public partial class App : Application
         _log.Info($"InputSplit {NativePaths.AppVersion} starting (WPF desktop shell)");
 
         ThemeService.Apply(settings.Theme);
+        _appliedDarkTheme = ThemeService.IsDark;
 
         _helper = new HelperClient(NativePaths.FindHelperExecutable(), _log);
         _seats = new SeatCoordinator(_helper, _log);
@@ -700,6 +707,73 @@ public partial class App : Application
     {
         if (_host is not null && !_host.Settings.OverlayHotkeyEnabled) _overlay?.CloseAll();
         SyncGameBar();
+        RefreshThemeBrushesIfChanged();
+    }
+
+    // DynamicResource lookups follow a palette swap on their own. Brushes produced by
+    // ToneToBrushConverter / StateToBrushConverter are plain objects captured when the binding was
+    // evaluated, so after a runtime theme switch those bindings are re-evaluated once here.
+    private void RefreshThemeBrushesIfChanged()
+    {
+        if (_appliedDarkTheme == ThemeService.IsDark) return;
+        _appliedDarkTheme = ThemeService.IsDark;
+        void Refresh()
+        {
+            foreach (Window window in Windows)
+            {
+                if (window.IsLoaded) ConverterBrushRefresh.Refresh(window);
+            }
+        }
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.BeginInvoke(Refresh);
+    }
+
+    private static class ConverterBrushRefresh
+    {
+        private static readonly ConcurrentDictionary<Type, DependencyProperty[]> PropertyCache = new();
+
+        public static void Refresh(DependencyObject root)
+        {
+            var pending = new Stack<DependencyObject>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                if (node is Visual)
+                {
+                    var count = VisualTreeHelper.GetChildrenCount(node);
+                    for (var i = 0; i < count; i++) pending.Push(VisualTreeHelper.GetChild(node, i));
+                }
+                foreach (var property in PropertiesFor(node.GetType()))
+                {
+                    BindingExpression? expression;
+                    try
+                    {
+                        expression = BindingOperations.GetBindingExpression(node, property);
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+                    {
+                        continue;
+                    }
+                    if (expression?.ParentBinding.Converter is ToneToBrushConverter or StateToBrushConverter)
+                        expression.UpdateTarget();
+                }
+            }
+        }
+
+        private static DependencyProperty[] PropertiesFor(Type type) => PropertyCache.GetOrAdd(type, static t =>
+        {
+            var found = new List<DependencyProperty>();
+            for (var current = t; current is not null && current != typeof(object); current = current.BaseType)
+            {
+                foreach (var field in current.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    if (field.FieldType == typeof(DependencyProperty) && field.GetValue(null) is DependencyProperty property)
+                        found.Add(property);
+                }
+            }
+            return found.ToArray();
+        });
     }
 
     private void SyncGameBar()

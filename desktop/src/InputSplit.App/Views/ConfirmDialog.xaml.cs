@@ -1,6 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using InputSplit.App.Infrastructure;
 using InputSplit.App.Services;
 
@@ -14,6 +14,8 @@ public sealed class ConfirmBulletRow
 
 public partial class ConfirmDialog : Window
 {
+    private readonly bool _danger;
+
     public ConfirmDialog(
         string title,
         string body,
@@ -31,16 +33,16 @@ public partial class ConfirmDialog : Window
         CancelButton.Content = cancelLabel;
         ConfirmButton.Style = (Style)FindResource(tone == ConfirmTone.Danger ? "DangerButton" : "PrimaryButton");
 
-        var danger = tone == ConfirmTone.Danger;
-        IconBadge.Background = (Brush)FindResource(danger ? "WarningSoftBrush" : "AccentSoftBrush");
-        IconGlyph.Foreground = (Brush)FindResource(danger ? "WarningBrush" : "AccentBrush");
-        IconGlyph.Text = danger ? "\uE7BA" : "\uE946";
+        _danger = tone == ConfirmTone.Danger;
+        IconBadge.SetResourceReference(Border.BackgroundProperty, _danger ? "WarningSoftBrush" : "AccentSoftBrush");
+        IconGlyph.SetResourceReference(TextBlock.ForegroundProperty, _danger ? "WarningBrush" : "AccentBrush");
+        IconGlyph.Text = _danger ? "\uE7BA" : "\uE946";
 
         var rows = bullets
             .Select(b => new ConfirmBulletRow
             {
                 Text = b.Text,
-                Tone = b.Danger ? "danger" : danger ? "warning" : "accent",
+                Tone = b.Danger ? "danger" : _danger ? "warning" : "accent",
             })
             .ToList();
         BulletList.ItemsSource = rows;
@@ -52,7 +54,8 @@ public partial class ConfirmDialog : Window
         base.OnSourceInitialized(e);
         Services.WindowChrome.Attach(this);
         Motion.AnimateDialogWindow(this);
-        ConfirmButton.Focus();
+        // Destructive prompts start on Cancel so a stray Enter or Space never confirms them.
+        (_danger ? CancelButton : ConfirmButton).Focus();
     }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e) => DialogResult = true;

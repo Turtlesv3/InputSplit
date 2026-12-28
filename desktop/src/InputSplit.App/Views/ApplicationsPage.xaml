@@ -19,19 +19,24 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
-                                Padding="{TemplateBinding Padding}"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
-                                <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="9"
+                                    Padding="{TemplateBinding Padding}"
+                                    RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1" />
+                                </Border.RenderTransform>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <Border x:Name="FocusBd" CornerRadius="10" BorderThickness="1.5"
+                                    BorderBrush="{DynamicResource AccentBrush}" Opacity="0"
+                                    IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
@@ -67,6 +72,13 @@
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
                             </DataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusBd" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -77,6 +89,7 @@
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
         <Style x:Key="SkeletonRow" TargetType="Border">
             <Setter Property="Height" Value="54" />
@@ -94,8 +107,6 @@
             <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -135,6 +146,7 @@
                 <Button Grid.Column="2" Style="{StaticResource GhostButton}" Command="{Binding SaveProfileCommand}"
                         Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}"
                         Padding="12,8" Margin="12,0,0,0" ToolTip="Save the selected window as a profile"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}"
                         AutomationProperties.Name="Save as profile">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -143,25 +155,56 @@
                 </Button>
 
                 <Button Grid.Column="3" Style="{StaticResource GhostButton}" Command="{Binding OpenDiagnosticsCommand}"
-                        Padding="9,8" Margin="4,0,0,0" ToolTip="Open diagnostics" AutomationProperties.Name="Open diagnostics">
+                        Padding="9,8" Margin="4,0,0,0" ToolTip="Open diagnostics"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}"
+                        AutomationProperties.Name="Open diagnostics">
                     <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="14" />
                 </Button>
 
                 <Button Grid.Column="4" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
-                        Padding="13,8" Margin="6,0,0,0" ToolTip="Refresh windows" AutomationProperties.Name="Refresh windows">
+                        Padding="13,8" Margin="6,0,0,0" ToolTip="Refresh the list of open windows"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}"
+                        AutomationProperties.Name="Refresh windows">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE72C;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0" />
-                        <TextBlock Text="Refresh" VerticalAlignment="Center" Style="{StaticResource CompactHiddenText}" />
+                        <TextBlock Text="{Binding RefreshLabel}" VerticalAlignment="Center" Style="{StaticResource CompactHiddenText}" />
                     </StackPanel>
                 </Button>
             </Grid>
+
+            <!-- Isolation lock notice -->
+            <Border Style="{StaticResource CalloutBorder}" Margin="0,0,0,12"
+                    Background="{DynamicResource InfoSoftBrush}"
+                    BorderBrush="{DynamicResource InfoBorderBrush}"
+                    Visibility="{Binding IsSelectionLocked, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="&#xE72E;" FontFamily="{DynamicResource IconFont}" FontSize="13"
+                               Foreground="{DynamicResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,9,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectionLockedText}" FontSize="12.5"
+                               Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
 
             <!-- Error -->
             <Border Style="{StaticResource CalloutBorder}" Margin="0,0,0,12"
                     Background="{DynamicResource DangerSoftBrush}"
                     BorderBrush="{DynamicResource DangerBorderBrush}"
                     Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="&#xE783;" FontFamily="{DynamicResource IconFont}" FontSize="14"
+                               Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" Margin="0,0,9,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding ErrorText}" Foreground="{DynamicResource DangerBrush}"
+                               FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Assertive" />
+                </Grid>
             </Border>
 
             <!-- Window list -->
@@ -192,48 +235,70 @@
                                     </Border>
 
                                     <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock Text="{Binding ExeName}" Style="{StaticResource MonoText}"
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" ToolTip="{Binding Title}" />
+                                        <Grid Margin="0,2,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding ExeName}" Style="{StaticResource MonoText}"
                                                        Foreground="{DynamicResource TextMutedBrush}" FontSize="12"
-                                                       TextTrimming="CharacterEllipsis" MaxWidth="330" />
-                                            <TextBlock Text=" · " Style="{StaticResource FaintText}" FontSize="12" />
-                                            <TextBlock Text="{Binding PidText}" Style="{StaticResource FaintText}" FontSize="12" />
-                                        </StackPanel>
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                       ToolTip="{Binding ExeName}" />
+                                            <TextBlock Grid.Column="1" Text="·" Style="{StaticResource FaintText}"
+                                                       FontSize="12" Margin="5,0" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding PidText}" Style="{StaticResource FaintText}"
+                                                       FontSize="12" VerticalAlignment="Center" />
+                                        </Grid>
                                     </StackPanel>
 
-                                    <ItemsControl Grid.Column="2" ItemsSource="{Binding Badges}" VerticalAlignment="Center"
-                                                  Visibility="{Binding HasBadges, Converter={StaticResource BoolToVisibility}}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel HorizontalAlignment="Right">
-                                                    <WrapPanel.Style>
-                                                        <Style TargetType="WrapPanel">
-                                                            <Setter Property="MaxWidth" Value="420" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                    <Setter Property="MaxWidth" Value="220" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </WrapPanel.Style>
-                                                </WrapPanel>
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Style="{StaticResource BadgeBorder}" Margin="0,2,5,2"
-                                                        Background="{Binding Tone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
-                                                        BorderBrush="{Binding Tone, Converter={StaticResource ToneBrush}}">
-                                                    <TextBlock Text="{Binding Text}" Style="{StaticResource BadgeText}"
-                                                               Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ItemsControl ItemsSource="{Binding Badges}" VerticalAlignment="Center"
+                                                      Visibility="{Binding HasBadges, Converter={StaticResource BoolToVisibility}}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel HorizontalAlignment="Right">
+                                                        <WrapPanel.Style>
+                                                            <Style TargetType="WrapPanel">
+                                                                <Setter Property="MaxWidth" Value="420" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                        <Setter Property="MaxWidth" Value="200" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </WrapPanel.Style>
+                                                    </WrapPanel>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource BadgeBorder}" Margin="0,2,5,2"
+                                                            Background="{Binding Tone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
+                                                            BorderBrush="{Binding Tone, Converter={StaticResource ToneBrush}}">
+                                                        <TextBlock Text="{Binding Text}" Style="{StaticResource BadgeText}"
+                                                                   Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Border Style="{StaticResource BadgeBorder}" Margin="0,2,0,2"
+                                                Background="{DynamicResource Surface3Brush}"
+                                                BorderBrush="{DynamicResource LineStrongBrush}"
+                                                Visibility="{Binding HasOverflow, Converter={StaticResource BoolToVisibility}}">
+                                            <Border.ToolTip>
+                                                <ToolTip>
+                                                    <TextBlock Text="{Binding OverflowHint}" TextWrapping="Wrap" MaxWidth="240" />
+                                                </ToolTip>
+                                            </Border.ToolTip>
+                                            <TextBlock Text="{Binding OverflowText}" Style="{StaticResource BadgeText}"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                        </Border>
+                                    </StackPanel>
 
-                                    <Grid Grid.Column="3" Margin="12,0,2,0" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal"
+                                    <Grid Grid.Column="3" Margin="12,0,2,0" MinWidth="80" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                                     Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="&#xE73E;" FontFamily="{DynamicResource IconFont}" FontSize="12"
                                                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -242,7 +307,7 @@
                                         </StackPanel>
                                         <Border Background="{DynamicResource Surface2Brush}"
                                                 BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1"
-                                                CornerRadius="8" Padding="12,5"
+                                                CornerRadius="8" Padding="12,5" HorizontalAlignment="Right"
                                                 Visibility="{Binding IsSelected, Converter={StaticResource InverseBoolToVisibility}}">
                                             <TextBlock Text="{Binding SelectLabel}" FontSize="12.5" FontWeight="Medium"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
@@ -318,12 +383,15 @@
                                 Visibility="{Binding ShowEmptyActions, Converter={StaticResource BoolToVisibility}}">
                         <Button Style="{StaticResource SecondaryButton}" Content="Show all windows"
                                 Command="{Binding SetAllFilterCommand}" Padding="14,8" Margin="0,0,8,0"
+                                FocusVisualStyle="{StaticResource FocusVisualRing}"
                                 Visibility="{Binding IsGamesFilter, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" Padding="14,8">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" Padding="14,8"
+                                FocusVisualStyle="{StaticResource FocusVisualRing}"
+                                AutomationProperties.Name="Refresh windows">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE72C;" FontFamily="{DynamicResource IconFont}" FontSize="13"
                                            VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding RefreshLabel}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>

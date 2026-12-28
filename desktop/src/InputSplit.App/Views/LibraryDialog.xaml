@@ -27,116 +27,139 @@
         </Grid.RowDefinitions>
         <views:DialogTitleBar />
         <Grid Grid.Row="1" Margin="24,22,24,20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0">
-            <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" FontSize="21" />
-            <TextBlock Text="Installed games from Steam, Epic Games and GOG Galaxy." Style="{StaticResource MutedText}"
-                       FontSize="12.5" Margin="1,4,0,0" />
-        </StackPanel>
-
-        <Grid Grid.Row="1" Margin="0,16,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid Grid.Column="0" Margin="0,0,10,0">
-                <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" TextChanged="OnSearchChanged" Padding="12,9,12,9" />
-                <TextBlock x:Name="SearchPlaceholder" Text="Search games" IsHitTestVisible="False"
-                           Margin="13,0,0,0" VerticalAlignment="Center"
-                           Foreground="{DynamicResource TextFaintBrush}" FontSize="13.5" />
-            </Grid>
-            <Border x:Name="StoreTrack" Grid.Column="1" Style="{StaticResource SegmentTrack}" Visibility="Collapsed" Margin="0,0,8,0">
-                <StackPanel x:Name="StorePanel" Orientation="Horizontal" />
-            </Border>
-            <Button x:Name="RescanButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" Padding="11,8"
-                    Click="OnRescanClick" AutomationProperties.Name="Search again" ToolTip="Search again">
-                <TextBlock Text="&#xE72C;" FontFamily="{DynamicResource IconFont}" FontSize="13" />
-            </Button>
-        </Grid>
-
-        <Grid Grid.Row="2" Margin="0,14,0,0">
-            <ListBox x:Name="List" Style="{StaticResource PickerList}"
-                     PreviewMouseLeftButtonUp="OnListMouseUp"
-                     SelectionChanged="OnSelectionChanged">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE7FC;" FontFamily="{DynamicResource IconFont}" FontSize="15"
-                                           Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding ExeName}" Style="{StaticResource MonoText}"
-                                           Foreground="{DynamicResource TextFaintBrush}" FontSize="11.5" Margin="0,2,0,0"
-                                           TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Style="{StaticResource BadgeBorder}" Margin="0,0,6,0"
-                                        Background="{Binding CompatTone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
-                                        Visibility="{Binding HasCompatBadge, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding CompatBadge}" Style="{StaticResource BadgeText}"
-                                               Foreground="{Binding CompatTone, Converter={StaticResource ToneBrush}}" />
-                                </Border>
-                                <Border Style="{StaticResource BadgeBorder}" Margin="0,0,6,0"
-                                        Background="{DynamicResource SuccessSoftBrush}"
-                                        Visibility="{Binding HasProfile, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="Has a profile" Style="{StaticResource BadgeText}"
-                                               Foreground="{DynamicResource SuccessBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource BadgeBorder}" Background="{DynamicResource Surface3Brush}">
-                                    <TextBlock Text="{Binding StoreText}" Style="{StaticResource BadgeText}"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <TextBlock x:Name="LoadingText" Text="Looking for installed games…" Style="{StaticResource MutedText}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-
-            <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
-                        Visibility="Collapsed">
-                <Border Width="46" Height="46" CornerRadius="13" Background="{DynamicResource Surface2Brush}"
-                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE8F1;" FontFamily="{DynamicResource IconFont}" FontSize="18"
-                               Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock x:Name="EmptyTitleText" Text="No installed games found" Style="{StaticResource EmptyTitleText}"
-                           Margin="0,12,0,0" TextAlignment="Center" />
-                <TextBlock Text="InputSplit looks in Steam, Epic Games and GOG Galaxy. For other games, create a profile and choose the .exe with Browse."
-                           Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,0" />
-                <Button Style="{StaticResource SecondaryButton}" Content="Search again" HorizontalAlignment="Center"
-                        Margin="0,14,0,0" Padding="14,8" Click="OnRescanClick" />
+            <StackPanel Grid.Row="0">
+                <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" FontSize="21" TextWrapping="Wrap" />
+                <TextBlock Text="Installed games from Steam, Epic Games and GOG Galaxy." Style="{StaticResource MutedText}"
+                           FontSize="12.5" Margin="1,4,0,0" />
             </StackPanel>
 
-            <TextBlock x:Name="NoMatchText" Text="No games match your search." Style="{StaticResource MutedText}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-        </Grid>
+            <Grid Grid.Row="1" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" TextChanged="OnSearchChanged" Padding="12,9,12,9"
+                             AutomationProperties.Name="Search installed games" />
+                    <TextBlock x:Name="SearchPlaceholder" Text="Search games" IsHitTestVisible="False"
+                               Margin="13,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFaintBrush}" FontSize="13.5" />
+                </Grid>
+                <Button x:Name="RescanButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="11,8" Margin="8,0,0,0"
+                        Click="OnRescanClick" AutomationProperties.Name="Search again" ToolTip="Search all stores again"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}">
+                    <TextBlock Text="&#xE72C;" FontFamily="{DynamicResource IconFont}" FontSize="13" />
+                </Button>
+            </Grid>
 
-        <Grid Grid.Row="3" Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="CountText" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Close" IsCancel="True" Padding="18,9" />
-        </Grid>
+            <Border x:Name="StoreTrack" Grid.Row="2" Style="{StaticResource SegmentTrack}"
+                    HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="Collapsed">
+                <StackPanel x:Name="StorePanel" Orientation="Horizontal" />
+            </Border>
+
+            <Grid Grid.Row="3" Margin="0,14,0,0">
+                <ListBox x:Name="List" Style="{StaticResource PickerList}" Visibility="Collapsed"
+                         AutomationProperties.Name="Installed games"
+                         PreviewMouseLeftButtonUp="OnListMouseUp"
+                         SelectionChanged="OnSelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+                                        Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE7FC;" FontFamily="{DynamicResource IconFont}" FontSize="15"
+                                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                    <TextBlock Text="{Binding ExeName}" Style="{StaticResource MonoText}"
+                                               Foreground="{DynamicResource TextFaintBrush}" FontSize="11.5" Margin="0,2,0,0"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding ExeName}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource BadgeBorder}" Margin="0,0,6,0"
+                                            Background="{Binding CompatTone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
+                                            BorderBrush="{Binding CompatTone, Converter={StaticResource ToneBrush}}"
+                                            ToolTip="{Binding CompatHint}"
+                                            Visibility="{Binding HasCompatBadge, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding CompatBadge}" Style="{StaticResource BadgeText}"
+                                                   Foreground="{Binding CompatTone, Converter={StaticResource ToneBrush}}" />
+                                    </Border>
+                                    <Border Style="{StaticResource BadgeBorder}" Margin="0,0,6,0"
+                                            Background="{DynamicResource SuccessSoftBrush}"
+                                            BorderBrush="{DynamicResource SuccessBrush}"
+                                            ToolTip="A saved profile already exists for this game"
+                                            Visibility="{Binding HasProfile, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="Has a profile" Style="{StaticResource BadgeText}"
+                                                   Foreground="{DynamicResource SuccessBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource BadgeBorder}" Background="{DynamicResource Surface3Brush}"
+                                            BorderBrush="{DynamicResource LineStrongBrush}">
+                                        <TextBlock Text="{Binding StoreText}" Style="{StaticResource BadgeText}"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel x:Name="LoadingText" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="Collapsed" IsHitTestVisible="False">
+                    <Border Width="36" Height="36" CornerRadius="10" Background="{DynamicResource Surface2Brush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <TextBlock Text="&#xE895;" FontFamily="{DynamicResource IconFont}" FontSize="15"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="Looking for installed games…" Style="{StaticResource MutedText}"
+                               FontSize="13" VerticalAlignment="Center" Margin="11,0,0,0" TextWrapping="NoWrap" />
+                </StackPanel>
+
+                <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
+                            Visibility="Collapsed">
+                    <Border Width="46" Height="46" CornerRadius="13" Background="{DynamicResource Surface2Brush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                        <TextBlock Text="&#xE8F1;" FontFamily="{DynamicResource IconFont}" FontSize="18"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock x:Name="EmptyTitleText" Text="No installed games found" Style="{StaticResource EmptyTitleText}"
+                               Margin="0,12,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Text="InputSplit looks in Steam, Epic Games and GOG Galaxy. For other games, create a profile and choose the .exe with Browse."
+                               Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,0" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="Search again" HorizontalAlignment="Center"
+                            Margin="0,14,0,0" Padding="14,8" Click="OnRescanClick"
+                            FocusVisualStyle="{StaticResource FocusVisualRing}" />
+                </StackPanel>
+
+                <TextBlock x:Name="NoMatchText" Text="No games match your search." Style="{StaticResource MutedText}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                           TextWrapping="Wrap" MaxWidth="360" Visibility="Collapsed" />
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="CountText" Grid.Column="0" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Close" IsCancel="True" Padding="18,9"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}" />
+            </Grid>
         </Grid>
     </Grid>
 </Window>

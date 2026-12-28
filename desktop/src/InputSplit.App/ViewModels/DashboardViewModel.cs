@@ -1259,6 +1259,31 @@ public sealed class DashboardViewModel : ObservableObject
     public string GameTileSubtitle => Current.Target is null ? "Start the game first, then pick its window." : $"{Current.Target.ExeName} · PID {Current.Target.Pid}";
     public bool GameTileEmpty => Current.Target is null;
     public bool GameTileWarn => TargetMissing;
+    public string GameTileHint
+    {
+        get
+        {
+            if (IsLive || IsBusy) return "Stop isolation before changing the game.";
+            if (_backend.Status != BackendStatus.Ready) return "The InputSplit service is not running.";
+            return Current.Target is null ? "Choose the game window to isolate." : "Choose a different game window.";
+        }
+    }
+    public string ControllerTileHint
+    {
+        get
+        {
+            if (IsLive || IsBusy) return "Stop isolation before changing the controller.";
+            return "Choose which controller the game reads.";
+        }
+    }
+    public string DisplayTileHint
+    {
+        get
+        {
+            if (IsLive || IsBusy) return "Stop isolation before changing the screen.";
+            return "Choose where the game window and sound go.";
+        }
+    }
 
     public string ControllerTileTitle => Current.ControllerSlot is int slot ? $"Slot {slot + 1}" : "Any controller";
     public string ControllerTileSubtitle
@@ -1368,7 +1393,7 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
-    public string StartHint => CannotStartReason ?? "Ctrl+Enter";
+    public string StartHint => CannotStartReason ?? "Start isolation (Ctrl+Enter)";
 
     public bool CanStart =>
         _backend.Status == BackendStatus.Ready &&
@@ -1587,11 +1612,14 @@ public sealed class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(GameTileSubtitle));
         OnPropertyChanged(nameof(GameTileEmpty));
         OnPropertyChanged(nameof(GameTileWarn));
+        OnPropertyChanged(nameof(GameTileHint));
         OnPropertyChanged(nameof(ControllerTileTitle));
         OnPropertyChanged(nameof(ControllerTileSubtitle));
         OnPropertyChanged(nameof(ControllerTileWarn));
+        OnPropertyChanged(nameof(ControllerTileHint));
         OnPropertyChanged(nameof(DisplayTileTitle));
         OnPropertyChanged(nameof(DisplayTileSubtitle));
+        OnPropertyChanged(nameof(DisplayTileHint));
         OnPropertyChanged(nameof(ShowDisplayMove));
         OnPropertyChanged(nameof(DisplayMoveText));
         OnPropertyChanged(nameof(ShowAudioOnDisplay));

@@ -37,7 +37,7 @@ public partial class DashboardPage : UserControl
         {
             ProtectionsColumn.Width = new GridLength(1, GridUnitType.Star);
             LowerGapColumn.Width = new GridLength(12);
-            DiagnosticsColumn.Width = new GridLength(300);
+            DiagnosticsColumn.Width = new GridLength(316);
             Grid.SetColumn(ProtectionsCard, 0);
             Grid.SetRow(ProtectionsCard, 0);
             Grid.SetColumn(DiagnosticsCard, 2);

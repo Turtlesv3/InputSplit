@@ -10,7 +10,8 @@
     <SolidColorBrush x:Key="LineStrongBrush" Color="#1FFFFFFF" />
     <SolidColorBrush x:Key="TextBrush" Color="#FFECEDF0" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="#FF9B9FA8" />
-    <SolidColorBrush x:Key="TextFaintBrush" Color="#FF686C76" />
+    <!-- Faint stays at or above 4.5:1 on Bg and Surface so 10-11px hints and shortcuts remain legible. -->
+    <SolidColorBrush x:Key="TextFaintBrush" Color="#FF7C818C" />
 
     <SolidColorBrush x:Key="AccentBrush" Color="#FF6E6CFF" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF8381FF" />

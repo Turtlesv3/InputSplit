@@ -24,6 +24,7 @@ public sealed class LibraryGameRow
     public bool HasProfile { get; init; }
     public string CompatBadge { get; init; } = "";
     public string CompatTone { get; init; } = "warning";
+    public string CompatHint { get; init; } = "";
     public bool HasCompatBadge => CompatBadge.Length > 0;
 }
 
@@ -77,10 +78,13 @@ public partial class LibraryDialog : Window
         if (_loading) return;
         _loading = true;
         RescanButton.IsEnabled = false;
+        StoreTrack.IsEnabled = false;
+        StoreTrack.Opacity = 0.5;
         LoadingText.Visibility = Visibility.Visible;
+        List.Visibility = Visibility.Collapsed;
         EmptyPanel.Visibility = Visibility.Collapsed;
         NoMatchText.Visibility = Visibility.Collapsed;
-        if (!_scanned) List.Visibility = Visibility.Collapsed;
+        CountText.Text = "";
         try
         {
             _games = await Task.Run(LibraryScanner.Scan);
@@ -95,6 +99,8 @@ public partial class LibraryDialog : Window
             _loading = false;
             _scanned = true;
             RescanButton.IsEnabled = true;
+            StoreTrack.IsEnabled = true;
+            StoreTrack.Opacity = 1.0;
             LoadingText.Visibility = Visibility.Collapsed;
         }
         if (!IsLoaded) return;
@@ -141,7 +147,7 @@ public partial class LibraryDialog : Window
         };
         button.Checked += (_, _) =>
         {
-            if (_buildingStores) return;
+            if (_buildingStores || _loading) return;
             _store = key;
             ApplyFilter();
         };
@@ -164,12 +170,12 @@ public partial class LibraryDialog : Window
         foreach (var game in shown)
         {
             var kind = CompatCatalog.Lookup(game.ExeName)?.Kind;
-            var (badge, tone) = kind switch
+            var (badge, tone, hint) = kind switch
             {
-                "blocked" => ("Protected", "danger"),
-                "online" => ("Online", "warning"),
-                "launcher" => ("Launcher", "warning"),
-                _ => ("", "warning"),
+                "blocked" => ("Protected", "danger", "Protected by anti-cheat. InputSplit refuses to isolate this game."),
+                "online" => ("Online", "warning", "Online game. InputSplit is made for single-player and offline games."),
+                "launcher" => ("Launcher", "warning", "A game launcher, not the game. Start the game and choose its window instead."),
+                _ => ("", "warning", ""),
             };
             _rows.Add(new LibraryGameRow
             {
@@ -177,6 +183,7 @@ public partial class LibraryDialog : Window
                 HasProfile = _host.Profiles.Profiles.Any(p => string.Equals(p.ExeName, game.ExeName, StringComparison.OrdinalIgnoreCase)),
                 CompatBadge = badge,
                 CompatTone = tone,
+                CompatHint = hint,
             });
         }
 
@@ -213,6 +220,7 @@ public partial class LibraryDialog : Window
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
+        SearchPlaceholder.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_loading || !_scanned) return;
         ApplyFilter();
     }
@@ -242,6 +250,12 @@ public partial class LibraryDialog : Window
         else if (e.Key == Key.Enter && List.SelectedItem is LibraryGameRow row)
         {
             Pick(row.Game);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && SearchBox.IsKeyboardFocusWithin && List.Items.Count > 0)
+        {
+            if (List.SelectedItem is null) List.SelectedIndex = 0;
+            List.Focus();
             e.Handled = true;
         }
     }

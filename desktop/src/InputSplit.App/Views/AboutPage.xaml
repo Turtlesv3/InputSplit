@@ -35,6 +35,10 @@
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style x:Key="LinkIcon" TargetType="TextBlock" BasedOn="{StaticResource IconText}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -69,7 +73,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Top" HorizontalAlignment="Right">
                         <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenSourceCommand}"
-                                Padding="13,7" FontSize="12.5" HorizontalAlignment="Right">
+                                Padding="13,7" FontSize="12.5" HorizontalAlignment="Right" AutomationProperties.Name="Source code">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
                                 <TextBlock Text="Source code" VerticalAlignment="Center" />
@@ -106,15 +110,21 @@
             <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                 <StackPanel>
                     <Grid>
-                        <TextBlock Text="DIAGNOSTICS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Style="{StaticResource GhostButton}" Command="{Binding OpenDiagnosticsCommand}" Padding="10,5" FontSize="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="DIAGNOSTICS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource GhostButton}" Command="{Binding OpenDiagnosticsCommand}" Padding="10,5" FontSize="12"
+                                    AutomationProperties.Name="Open diagnostics">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
                                     <TextBlock Text="Open diagnostics" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding ExportDiagnosticsCommand}" Padding="11,6" FontSize="12" Margin="6,0,0,0">
+                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding ExportDiagnosticsCommand}" Padding="11,6" FontSize="12"
+                                    Margin="6,0,0,0" AutomationProperties.Name="Export diagnostics">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE74E;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
                                     <TextBlock Text="Export diagnostics" VerticalAlignment="Center" />
@@ -200,27 +210,31 @@
                 <StackPanel>
                     <TextBlock Text="PROJECT" Style="{StaticResource SectionLabelText}" />
                     <WrapPanel Margin="0,10,0,0">
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenSourceCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenSourceCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8"
+                                AutomationProperties.Name="Source code">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="&#xE8A5;" Style="{StaticResource LinkIcon}" />
                                 <TextBlock Text="Source code" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding ReportProblemCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding ReportProblemCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8"
+                                AutomationProperties.Name="Report a problem">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="&#xE7BA;" Style="{StaticResource LinkIcon}" />
                                 <TextBlock Text="Report a problem" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding DocumentationCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding DocumentationCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8"
+                                AutomationProperties.Name="Documentation">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE736;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="&#xE736;" Style="{StaticResource LinkIcon}" />
                                 <TextBlock Text="Documentation" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding LicenseCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding LicenseCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,8"
+                                AutomationProperties.Name="MIT License">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8D7;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="&#xE8D7;" Style="{StaticResource LinkIcon}" />
                                 <TextBlock Text="MIT License" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
@@ -286,7 +300,7 @@
                                     Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
                         </Grid>
                     </Border>
-                    <Border Style="{StaticResource InfoRow}" Margin="0,10,0,0">
+                    <Border Style="{StaticResource InfoRow}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

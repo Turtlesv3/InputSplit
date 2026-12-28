@@ -10,7 +10,8 @@
     <SolidColorBrush x:Key="LineStrongBrush" Color="#240F1117" />
     <SolidColorBrush x:Key="TextBrush" Color="#FF15171C" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="#FF5B606A" />
-    <SolidColorBrush x:Key="TextFaintBrush" Color="#FF8A8F99" />
+    <!-- Faint stays at or above 4.5:1 on white, Surface2 and the sidebar tint; semantic text colours are deep enough to read on their own soft tints. -->
+    <SolidColorBrush x:Key="TextFaintBrush" Color="#FF676C76" />
 
     <SolidColorBrush x:Key="AccentBrush" Color="#FF5A58F0" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF4A48DF" />
@@ -18,19 +19,19 @@
     <SolidColorBrush x:Key="AccentBorderBrush" Color="#805A58F0" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFFFF" />
 
-    <SolidColorBrush x:Key="SuccessBrush" Color="#FF10A167" />
-    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#1A10A167" />
-    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#5510A167" />
-    <SolidColorBrush x:Key="WarningBrush" Color="#FFB9800F" />
-    <SolidColorBrush x:Key="WarningSoftBrush" Color="#1FC98A12" />
-    <SolidColorBrush x:Key="WarningBorderBrush" Color="#55C98A12" />
-    <SolidColorBrush x:Key="DangerBrush" Color="#FFD64545" />
-    <SolidColorBrush x:Key="DangerHoverBrush" Color="#FFE25A5A" />
-    <SolidColorBrush x:Key="DangerSoftBrush" Color="#1AD64545" />
-    <SolidColorBrush x:Key="DangerBorderBrush" Color="#55D64545" />
-    <SolidColorBrush x:Key="InfoBrush" Color="#FF2A7BE4" />
-    <SolidColorBrush x:Key="InfoSoftBrush" Color="#1A2A7BE4" />
-    <SolidColorBrush x:Key="InfoBorderBrush" Color="#502A7BE4" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF0A7146" />
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#1F0A7146" />
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#550A7146" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FF8A5A00" />
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#1F8A5A00" />
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="#558A5A00" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFB92B2B" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="#FFC93535" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#1FB92B2B" />
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#55B92B2B" />
+    <SolidColorBrush x:Key="InfoBrush" Color="#FF1D68CC" />
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#1F1D68CC" />
+    <SolidColorBrush x:Key="InfoBorderBrush" Color="#551D68CC" />
 
     <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
     <SolidColorBrush x:Key="TabTrackBrush" Color="#FFE9EBEF" />

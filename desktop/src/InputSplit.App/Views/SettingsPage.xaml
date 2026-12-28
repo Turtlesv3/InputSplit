@@ -18,7 +18,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
         <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-            <Setter Property="Margin" Value="0,3,18,0" />
+            <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
     </UserControl.Resources>
 
@@ -29,7 +29,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="APPEARANCE" Style="{StaticResource SectionLabelText}" />
-                    <Grid Margin="0,12,0,0">
+                    <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -149,11 +149,40 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,18,0">
                                 <TextBlock Text="Update automatically" Style="{StaticResource RowLabel}" />
-                                <TextBlock Style="{StaticResource RowText}" TextWrapping="Wrap" Text="{Binding UpdateStatusText}" />
+                                <Grid Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse Grid.Column="0" Width="7" Height="7" VerticalAlignment="Top" Margin="0,5,8,0">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{DynamicResource TextFaintBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding UpdateStatusTone}" Value="success">
+                                                        <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding UpdateStatusTone}" Value="accent">
+                                                        <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding UpdateStatusTone}" Value="danger">
+                                                        <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding UpdateStatusTone}" Value="info">
+                                                        <Setter Property="Fill" Value="{DynamicResource InfoBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource RowText}" Margin="0" TextWrapping="Wrap"
+                                               Text="{Binding UpdateStatusText}" />
+                                </Grid>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Style="{StaticResource SecondaryButton}" Content="Check now"
-                                        Command="{Binding CheckUpdatesCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0" />
+                                        Command="{Binding CheckUpdatesCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0"
+                                        AutomationProperties.Name="Check for updates now" />
                                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding InstallUpdateLabel}"
                                         Command="{Binding InstallUpdateCommand}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0"
                                         Visibility="{Binding CanInstallUpdateNow, Converter={StaticResource BoolToVisibility}}" />
@@ -364,11 +393,13 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,18,0">
                                             <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" />
-                                            <TextBlock Text="{Binding Description}" Style="{StaticResource RowText}" />
+                                            <TextBlock Text="{Binding ShownDescription}" Style="{StaticResource RowText}" />
                                         </StackPanel>
                                         <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}"
-                                                      IsChecked="{Binding Enabled, Mode=TwoWay}"
-                                                      AutomationProperties.Name="{Binding Label}" />
+                                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                      IsEnabled="{Binding IsEditable}"
+                                                      AutomationProperties.Name="{Binding Label}"
+                                                      AutomationProperties.HelpText="{Binding ShownDescription}" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -409,7 +440,7 @@
                     <Grid>
                         <TextBlock Text="DIAGNOSTICS" Style="{StaticResource SectionLabelText}" VerticalAlignment="Center" />
                         <Button HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Padding="10,5" FontSize="12"
-                                Command="{Binding OpenDiagnosticsCommand}">
+                                Command="{Binding OpenDiagnosticsCommand}" AutomationProperties.Name="Open diagnostics">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="Open diagnostics" VerticalAlignment="Center" />
@@ -483,7 +514,7 @@
                         <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Open folder"
                                 Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
                     </Grid>
-                    <Border Style="{StaticResource RowBorder}" Margin="0,13,0,0">
+                    <Border Style="{StaticResource RowBorder}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -497,7 +528,7 @@
                                     Command="{Binding OpenLogsFolderCommand}" VerticalAlignment="Center" Padding="13,7" FontSize="12.5" />
                         </Grid>
                     </Border>
-                    <TextBlock Text="{Binding VersionText}" Style="{StaticResource FaintText}" Margin="0,13,0,0" />
+                    <TextBlock Text="{Binding VersionText}" Style="{StaticResource FaintText}" Margin="0,12,0,0" />
                 </StackPanel>
             </Border>
         </StackPanel>

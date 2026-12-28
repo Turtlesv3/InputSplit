@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -39,6 +40,8 @@ public partial class PickerDialog : Window
         TitleText.Text = title;
         SubtitleText.Text = subtitle;
         SearchPlaceholder.Text = searchPlaceholder;
+        AutomationProperties.SetName(SearchBox, searchPlaceholder);
+        AutomationProperties.SetName(List, title);
         _source = items;
         _rebuild = rebuild;
         _liveRefresh = liveRefresh;
@@ -140,7 +143,20 @@ public partial class PickerDialog : Window
             var x = a[i];
             var y = b[i];
             if (!SameKey(x.Key, y.Key) || x.Title != y.Title || x.Subtitle != y.Subtitle ||
-                x.Badge != y.Badge || x.Enabled != y.Enabled)
+                x.Badge != y.Badge || x.Glyph != y.Glyph || x.Enabled != y.Enabled ||
+                !SameMarks(x.Marks, y.Marks))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool SameMarks(IReadOnlyList<BadgeItem> a, IReadOnlyList<BadgeItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i].Text, b[i].Text, StringComparison.Ordinal) ||
+                !string.Equals(a[i].Tone, b[i].Tone, StringComparison.Ordinal))
                 return false;
         }
         return true;
@@ -183,7 +199,7 @@ public partial class PickerDialog : Window
             var first = _visible.FirstOrDefault(i => i.Enabled);
             if (first is not null) List.SelectedItem = first;
         }
-        EmptyHint.Visibility = _visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyPanel.Visibility = _visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_visible.Count == 0)
         {
             EmptyHint.Text = query.Length > 0
@@ -245,6 +261,16 @@ public partial class PickerDialog : Window
         else if (e.Key == Key.Escape)
         {
             DialogResult = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && SearchBox.IsKeyboardFocusWithin && _visible.Count > 0)
+        {
+            if (List.SelectedItem is null)
+            {
+                var first = _visible.FirstOrDefault(i => i.Enabled);
+                if (first is not null) List.SelectedItem = first;
+            }
+            List.Focus();
             e.Handled = true;
         }
     }

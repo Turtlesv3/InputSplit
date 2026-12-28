@@ -16,11 +16,13 @@ public sealed class ControllerCard : ObservableObject
 
     public int Slot { get; init; }
     public bool Connected { get; init; }
+    public GamepadModel Model { get; init; } = GamepadModel.Generic;
     public string Title => $"Controller {Slot + 1}";
     public string Subtitle { get; init; } = "";
     public string Badge { get; init; } = "";
     public bool HasBadge => Badge.Length > 0;
     public bool ShowTestButton => Connected;
+    public string AutomationName => Connected ? $"{Title}: {Subtitle}" : $"{Title}: not connected";
 
     public bool IsSelected
     {
@@ -262,6 +264,9 @@ public sealed class ControllersViewModel : ObservableObject
     private string _rightNow = "";
     private string _triggerNow = "";
     private KeyBindingRow? _capturing;
+    private ControllerState? _pendingState;
+    private int _stateScheduled;
+    private long _packetTick;
 
     public ControllersViewModel(AppHost host)
     {
@@ -309,6 +314,7 @@ public sealed class ControllersViewModel : ObservableObject
             RefreshCommand.RaiseCanExecuteChanged();
             ToggleTestCommand.RaiseCanExecuteChanged();
             MeasurePollingRateCommand.RaiseCanExecuteChanged();
+            RaiseWaitingState();
             if (state.Status == BackendStatus.Ready && _active) _ = RefreshAsync();
         });
         host.SettingsChanged += () => _dispatcher.BeginInvoke(OnSettingsChanged);
@@ -342,6 +348,12 @@ public sealed class ControllersViewModel : ObservableObject
     public bool HasControllers => Controllers.Count > 0;
     public bool HasConnectedControllers => Controllers.Any(c => c.Connected);
     public bool ShowEmptyState => _loaded && !HasConnectedControllers;
+    public bool ShowWaitingState => _active && !_loaded;
+    public bool HelperReady => _host.Helper.State.Status == BackendStatus.Ready;
+    public string WaitingTitle => HelperReady ? "Checking controllers…" : "Waiting for the InputSplit service";
+    public string WaitingBody => HelperReady
+        ? "Looking for connected controllers."
+        : "The native helper is not ready yet. Controller details appear here as soon as it starts.";
     public bool HasHidGamepads => HidGamepads.Count > 0;
     public bool HasBridged => _bridged.Count > 0;
     public string BridgedText => string.Join(", ", _bridged.Select(b =>
@@ -519,6 +531,7 @@ public sealed class ControllersViewModel : ObservableObject
         _active = true;
         _autoTest = true;
         RefreshInputTools();
+        RaiseWaitingState();
         if (_host.Helper.State.Status == BackendStatus.Ready) _ = RefreshAsync();
     }
 
@@ -536,6 +549,7 @@ public sealed class ControllersViewModel : ObservableObject
         _active = false;
         _autoTest = false;
         StopCapture();
+        RaiseWaitingState();
         if (_testing) _ = StopTestAsync();
     }
 
@@ -588,7 +602,7 @@ public sealed class ControllersViewModel : ObservableObject
                 try
                 {
                     var state = helperEvent.Data.Deserialize<ControllerState>(JsonDefaults.Options);
-                    if (state is not null) _dispatcher.BeginInvoke(() => ApplyState(state));
+                    if (state is not null) QueueState(state);
                 }
                 catch (JsonException)
                 {
@@ -645,6 +659,7 @@ public sealed class ControllersViewModel : ObservableObject
             {
                 Slot = slot,
                 Connected = connected,
+                Model = connected ? resolved?.Model ?? GamepadModel.Generic : GamepadModel.Generic,
                 Subtitle = subtitle,
                 Badge = string.Join(" · ", badges),
                 IsSelected = currentSlot == slot,
@@ -667,6 +682,7 @@ public sealed class ControllersViewModel : ObservableObject
         OnPropertyChanged(nameof(HasControllers));
         OnPropertyChanged(nameof(HasConnectedControllers));
         OnPropertyChanged(nameof(ShowEmptyState));
+        RaiseWaitingState();
         OnPropertyChanged(nameof(HasHidGamepads));
         OnPropertyChanged(nameof(HasBridged));
         OnPropertyChanged(nameof(BridgedText));
@@ -717,6 +733,8 @@ public sealed class ControllersViewModel : ObservableObject
             _leftNow = "";
             _rightNow = "";
             _triggerNow = "";
+            Interlocked.Exchange(ref _pendingState, null);
+            _packetTick = 0;
             ResetVisuals();
             RefreshTestInfo();
             OnPropertyChanged(nameof(Testing));
@@ -857,7 +875,19 @@ public sealed class ControllersViewModel : ObservableObject
         var ly = Math.Clamp(state.ThumbLY ?? 0, -32768, 32767);
         var rx = Math.Clamp(state.ThumbRX ?? 0, -32768, 32767);
         var ry = Math.Clamp(state.ThumbRY ?? 0, -32768, 32767);
-        PacketText = state.Packet is int packet ? $"Updates: {packet}" : "";
+        if (state.Packet is int packet)
+        {
+            var now = Environment.TickCount64;
+            if (_packetText.Length == 0 || now - _packetTick >= 150)
+            {
+                _packetTick = now;
+                PacketText = $"Updates: {packet}";
+            }
+        }
+        else if (_packetText.Length > 0)
+        {
+            PacketText = "";
+        }
         LeftNow = $"Now: {GamepadTuningData.StickPercent(lx, ly)}%";
         RightNow = $"Now: {GamepadTuningData.StickPercent(rx, ry)}%";
         TriggerNow = $"Now: {(int)Math.Round(Math.Max(visual.LeftTrigger, visual.RightTrigger) / 255.0 * 100)}%";
@@ -1166,6 +1196,30 @@ public sealed class ControllersViewModel : ObservableObject
                 }, TaskScheduler.Default);
         }
         if (sent) _tuningDirty = false;
+    }
+
+    // The helper streams controllerState at the pad's polling rate (up to 1000 Hz). Keep only the
+    // newest snapshot and apply it once per dispatcher pass so bindings and rendering stay smooth.
+    private void QueueState(ControllerState state)
+    {
+        Volatile.Write(ref _pendingState, state);
+        if (Interlocked.Exchange(ref _stateScheduled, 1) == 1) return;
+        _dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(FlushState));
+    }
+
+    private void FlushState()
+    {
+        Interlocked.Exchange(ref _stateScheduled, 0);
+        var state = Interlocked.Exchange(ref _pendingState, null);
+        if (state is not null) ApplyState(state);
+    }
+
+    private void RaiseWaitingState()
+    {
+        OnPropertyChanged(nameof(ShowWaitingState));
+        OnPropertyChanged(nameof(HelperReady));
+        OnPropertyChanged(nameof(WaitingTitle));
+        OnPropertyChanged(nameof(WaitingBody));
     }
 
     private void ReportError(Exception ex)

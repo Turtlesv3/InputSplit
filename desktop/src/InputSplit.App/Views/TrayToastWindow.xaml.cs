@@ -3,8 +3,10 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using InputSplit.App.Infrastructure;
+using InputSplit.App.Services;
 
 namespace InputSplit.App.Views;
 
@@ -53,6 +55,7 @@ public partial class TrayToastWindow : Window
         TitleText.Text = title;
         BodyText.Text = body;
         BodyText.Visibility = string.IsNullOrWhiteSpace(body) ? Visibility.Collapsed : Visibility.Visible;
+        ApplyShadowTone();
 
         if (!IsVisible) Show();
         UpdateLayout();
@@ -88,6 +91,25 @@ public partial class TrayToastWindow : Window
     }
 
     private Brush Resource(string key) => TryFindResource(key) as Brush ?? FallbackAccent;
+
+    // A 0.38 black drop shadow reads as a smudge on the light card; keep it crisp there instead.
+    private void ApplyShadowTone()
+    {
+        var opacity = ThemeService.IsDark ? 0.42 : 0.2;
+        if (Card.Effect is DropShadowEffect shadow && !shadow.IsFrozen)
+        {
+            shadow.Opacity = opacity;
+            return;
+        }
+        Card.Effect = new DropShadowEffect
+        {
+            BlurRadius = 20,
+            ShadowDepth = 5,
+            Direction = 270,
+            Color = Colors.Black,
+            Opacity = opacity,
+        };
+    }
 
     private void StartCountdown()
     {

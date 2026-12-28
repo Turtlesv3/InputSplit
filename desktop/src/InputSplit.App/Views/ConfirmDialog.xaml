@@ -8,6 +8,8 @@
         FontFamily="{DynamicResource UiFont}"
         FontSize="13"
         UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         WindowStyle="None"
@@ -26,41 +28,58 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <views:DialogTitleBar />
-        <StackPanel Grid.Row="1" Margin="26,24,26,22">
-        <StackPanel Orientation="Horizontal">
-            <Border x:Name="IconBadge" Width="40" Height="40" CornerRadius="11" VerticalAlignment="Top">
-                <TextBlock x:Name="IconGlyph" Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="18"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" FontSize="19"
-                       Margin="13,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="390" />
-        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="26,20,26,22">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="IconBadge" Grid.Column="0" Width="40" Height="40" CornerRadius="11" VerticalAlignment="Top">
+                    <TextBlock x:Name="IconGlyph" Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="18"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource PageTitleText}" FontSize="20"
+                           Margin="13,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Grid>
 
-        <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="13" LineHeight="19.5"
-                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,16,0,0" />
+            <TextBlock x:Name="BodyText" TextWrapping="Wrap" FontSize="13" LineHeight="19.5"
+                       Foreground="{DynamicResource TextMutedBrush}" Margin="0,14,0,0" />
 
-        <ItemsControl x:Name="BulletList" Margin="0,14,0,0">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Ellipse Grid.Column="0" Width="7" Height="7" VerticalAlignment="Top" Margin="2,6,11,0"
-                                 Fill="{Binding Tone, Converter={StaticResource ToneBrush}}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"
-                                   LineHeight="19" Foreground="{DynamicResource TextBrush}" />
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            <ItemsControl x:Name="BulletList" Margin="0,12,0,0" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Grid.Column="0" Width="7" Height="7" VerticalAlignment="Top" Margin="2,6,10,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tone}" Value="danger">
+                                                <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tone}" Value="warning">
+                                                <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"
+                                       LineHeight="19" Foreground="{DynamicResource TextBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button x:Name="CancelButton" Style="{StaticResource SecondaryButton}" IsCancel="True"
-                    Padding="18,9" Margin="0,0,8,0" />
-            <Button x:Name="ConfirmButton" Padding="18,9" Click="OnConfirmClick" />
-        </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button x:Name="CancelButton" Style="{StaticResource SecondaryButton}" IsCancel="True"
+                        Padding="18,9" MinWidth="88" Margin="0,0,8,0" />
+                <Button x:Name="ConfirmButton" Padding="18,9" MinWidth="88" Click="OnConfirmClick" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </Window>

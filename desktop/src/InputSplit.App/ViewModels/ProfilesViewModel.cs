@@ -13,28 +13,90 @@ namespace InputSplit.App.ViewModels;
 
 public sealed class ProfileCard : ObservableObject
 {
+    private ProfileRecord _record = new();
     private bool _isApplying;
     private bool _isPlaying;
     private bool _gameRunning;
     private bool _canApply;
     private bool _canPlay;
-    private string _applyHint = "Apply";
-    private string _playHint = "Play";
+    private string _controllerBadge = "Any controller";
+    private string _displayBadge = "Current screen";
+    private bool _hasPlaytime;
+    private string _playtimeBadge = "";
+    private string _protectionsBadge = "";
+    private string _lastUsedText = "Never used";
+    private string _applyHint = "Apply this profile to the running game.";
+    private string _playHint = "Launch the game and start isolation.";
 
-    public ProfileRecord Record { get; init; } = new();
-    public string Id => Record.Id;
-    public string Name => Record.Name;
-    public string ExeName => Record.ExeName;
-    public string ControllerBadge { get; init; } = "Any controller";
-    public string DisplayBadge { get; init; } = "Current screen";
-    public bool HasPlaytime { get; init; }
-    public string PlaytimeBadge { get; init; } = "";
-    public bool AutoStart => Record.AutoStart;
-    public string ProtectionsBadge { get; init; } = "";
-    public string LastUsedText { get; init; } = "Never used";
+    public ProfileRecord Record => _record;
+    public string Id => _record.Id;
+    public string Name => _record.Name;
+    public string ExeName => _record.ExeName;
+    public string ControllerBadge => _controllerBadge;
+    public string DisplayBadge => _displayBadge;
+    public bool HasPlaytime => _hasPlaytime;
+    public string PlaytimeBadge => _playtimeBadge;
+    public bool AutoStart => _record.AutoStart;
+    public string ProtectionsBadge => _protectionsBadge;
+    public string LastUsedText => _lastUsedText;
     public string Initials => string.IsNullOrWhiteSpace(Name)
         ? "?"
         : string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+
+    public string ApplyActionName => IsApplying ? $"Applying {Name}…" : $"Apply profile {Name}";
+    public string PlayActionName => IsPlaying ? $"Starting {Name}…" : $"Play {Name}";
+    public string EditActionName => $"Edit profile {Name}";
+    public string DeleteActionName => $"Delete profile {Name}";
+
+    /// <summary>Copies the record's display fields in place so the card keeps its container and keyboard focus.</summary>
+    public void Update(
+        ProfileRecord record,
+        string controllerBadge,
+        string displayBadge,
+        bool hasPlaytime,
+        string playtimeBadge,
+        string protectionsBadge,
+        string lastUsedText)
+    {
+        var sameRecord = ReferenceEquals(_record, record);
+        var oldName = _record.Name;
+        var oldExe = _record.ExeName;
+        var oldAuto = _record.AutoStart;
+        _record = record;
+        if (!sameRecord)
+        {
+            OnPropertyChanged(nameof(Record));
+            OnPropertyChanged(nameof(Id));
+        }
+        if (!string.Equals(oldName, record.Name, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(Initials));
+            OnPropertyChanged(nameof(ApplyActionName));
+            OnPropertyChanged(nameof(PlayActionName));
+            OnPropertyChanged(nameof(EditActionName));
+            OnPropertyChanged(nameof(DeleteActionName));
+        }
+        if (!string.Equals(oldExe, record.ExeName, StringComparison.Ordinal)) OnPropertyChanged(nameof(ExeName));
+        if (oldAuto != record.AutoStart) OnPropertyChanged(nameof(AutoStart));
+        SetField(ref _controllerBadge, controllerBadge, nameof(ControllerBadge));
+        SetField(ref _displayBadge, displayBadge, nameof(DisplayBadge));
+        if (_hasPlaytime != hasPlaytime)
+        {
+            _hasPlaytime = hasPlaytime;
+            OnPropertyChanged(nameof(HasPlaytime));
+        }
+        SetField(ref _playtimeBadge, playtimeBadge, nameof(PlaytimeBadge));
+        SetField(ref _protectionsBadge, protectionsBadge, nameof(ProtectionsBadge));
+        SetField(ref _lastUsedText, lastUsedText, nameof(LastUsedText));
+    }
+
+    private void SetField(ref string field, string value, string propertyName)
+    {
+        if (string.Equals(field, value, StringComparison.Ordinal)) return;
+        field = value;
+        OnPropertyChanged(propertyName);
+    }
 
     public bool IsApplying
     {
@@ -43,6 +105,7 @@ public sealed class ProfileCard : ObservableObject
         {
             if (!SetProperty(ref _isApplying, value)) return;
             OnPropertyChanged(nameof(ApplyLabel));
+            OnPropertyChanged(nameof(ApplyActionName));
         }
     }
 
@@ -55,6 +118,7 @@ public sealed class ProfileCard : ObservableObject
         {
             if (!SetProperty(ref _isPlaying, value)) return;
             OnPropertyChanged(nameof(PlayLabel));
+            OnPropertyChanged(nameof(PlayActionName));
         }
     }
 
@@ -210,7 +274,7 @@ public sealed class ProfilesViewModel : ObservableObject
         }
     }
 
-    public string ApplyHint => ApplyBlockedReason ?? "Apply";
+    public string ApplyHint => ApplyBlockedReason ?? "Apply this profile to the running game.";
     public bool CanApply => !_applying && ApplyBlockedReason is null;
 
     private void RaiseApplyState()
@@ -247,7 +311,7 @@ public sealed class ProfilesViewModel : ObservableObject
     {
         card.IsPlaying = _playing && card.Id == _playingId;
         var reason = PlayBlockedReasonFor(card);
-        card.SetPlayState(reason is null, reason ?? "Play");
+        card.SetPlayState(reason is null, reason ?? "Launch the game and start isolation.");
     }
 
     private string? ApplyBlockedReasonFor(ProfileCard card)
@@ -269,8 +333,9 @@ public sealed class ProfilesViewModel : ObservableObject
 
     private void UpdateCardApplyState(ProfileCard card)
     {
+        card.IsApplying = _applying && card.Id == _applyingId;
         var reason = ApplyBlockedReasonFor(card);
-        card.SetApplyState(reason is null, reason ?? "Apply");
+        card.SetApplyState(reason is null, reason ?? "Apply this profile to the running game.");
     }
 
     private void ApplyRunningExes(HashSet<string> running)
@@ -374,8 +439,9 @@ public sealed class ProfilesViewModel : ObservableObject
         }
         var now = DateTimeOffset.UtcNow;
         var snaps = _host.Seats.All();
-        Rows.Clear();
-        foreach (var profile in _host.Profiles.Profiles)
+        var profiles = _host.Profiles.Profiles;
+
+        void Fill(ProfileCard card, ProfileRecord profile)
         {
             var played = _host.Playtime.Get(profile.ExeName)?.TotalMs ?? 0;
             foreach (var snap in snaps)
@@ -388,24 +454,44 @@ public sealed class ProfilesViewModel : ObservableObject
                 }
             }
             var enabled = FeatureNames.All.Count(profile.Features.Get);
-            var card = new ProfileCard
+            card.GameRunning = _runningExes.Contains(profile.ExeName);
+            card.Update(
+                profile,
+                profile.ControllerSlot is int slot ? $"Slot {slot + 1}" : "Any controller",
+                string.IsNullOrWhiteSpace(profile.DisplayName) ? "Current screen" : profile.DisplayName!,
+                played >= 60_000,
+                $"{FormatPlaytime(played)} played",
+                $"{enabled}/{FeatureNames.All.Length} protections",
+                string.IsNullOrWhiteSpace(profile.LastUsedAt) ? "Never used" : $"Last used {FormatRelativeDate(profile.LastUsedAt!)}");
+        }
+
+        // Reuse the row objects when the same profiles are listed so the 15 s playtime tick does
+        // not recreate every card under the user's keyboard focus or pointer.
+        var sameOrder = Rows.Count == profiles.Count;
+        if (sameOrder)
+        {
+            for (var i = 0; i < profiles.Count; i++)
             {
-                Record = profile,
-                ControllerBadge = profile.ControllerSlot is int slot ? $"Slot {slot + 1}" : "Any controller",
-                DisplayBadge = string.IsNullOrWhiteSpace(profile.DisplayName) ? "Current screen" : profile.DisplayName!,
-                HasPlaytime = played >= 60_000,
-                PlaytimeBadge = $"{FormatPlaytime(played)} played",
-                ProtectionsBadge = $"{enabled}/{FeatureNames.All.Length} protections",
-                LastUsedText = string.IsNullOrWhiteSpace(profile.LastUsedAt)
-                    ? "Never used"
-                    : $"Last used {FormatRelativeDate(profile.LastUsedAt!)}",
-                IsApplying = _applying && profile.Id == _applyingId,
-                IsPlaying = _playing && profile.Id == _playingId,
-                GameRunning = _runningExes.Contains(profile.ExeName),
-            };
-            UpdateCardApplyState(card);
-            UpdateCardPlayState(card);
-            Rows.Add(card);
+                if (!string.Equals(Rows[i].Id, profiles[i].Id, StringComparison.Ordinal))
+                {
+                    sameOrder = false;
+                    break;
+                }
+            }
+        }
+        if (sameOrder)
+        {
+            for (var i = 0; i < profiles.Count; i++) Fill(Rows[i], profiles[i]);
+        }
+        else
+        {
+            Rows.Clear();
+            foreach (var profile in profiles)
+            {
+                var card = new ProfileCard();
+                Fill(card, profile);
+                Rows.Add(card);
+            }
         }
         OnPropertyChanged(nameof(HasProfiles));
         OnPropertyChanged(nameof(IsEmpty));
@@ -583,9 +669,7 @@ public sealed class ProfilesViewModel : ObservableObject
         _applyingId = "";
         _playing = false;
         _playingId = "";
-        OnPropertyChanged(nameof(CanApply));
-        ApplyCommand.RaiseCanExecuteChanged();
-        PlayCommand.RaiseCanExecuteChanged();
+        RaiseApplyState();
     }
 
     private static string FormatPlaytime(long ms)

@@ -19,6 +19,7 @@ public partial class BackupImportDialog : Window
         base.OnSourceInitialized(e);
         Services.WindowChrome.Attach(this);
         Motion.AnimateDialogWindow(this);
+        ImportButton.Focus();
     }
 
     private void OnImportClick(object sender, RoutedEventArgs e) => DialogResult = true;

@@ -129,7 +129,7 @@ public partial class ProfileEditorDialog : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !_saving)
         {
             DialogResult = false;
             e.Handled = true;
@@ -152,9 +152,24 @@ public partial class ProfileEditorDialog : Window
             return;
         }
         if (!IsLoaded) return;
-        BuildControllerChoices();
-        BuildDisplayChoices();
-        SelectCurrentChoices();
+        RebuildChoices();
+    }
+
+    private void RebuildChoices()
+    {
+        // Rebuilding the item sources briefly clears each ListBox selection; keep that silent
+        // so the user's saved controller and screen are not replaced by "Any" / "Current".
+        _initializing = true;
+        try
+        {
+            BuildControllerChoices();
+            BuildDisplayChoices();
+            SelectCurrentChoicesCore();
+        }
+        finally
+        {
+            _initializing = false;
+        }
     }
 
     private void BuildControllerChoices()
@@ -214,10 +229,7 @@ public partial class ProfileEditorDialog : Window
         _initializing = true;
         try
         {
-            ControllerList.SelectedItem = _controllerChoices.FirstOrDefault(c => Equals(c.Key, _controllerSlot))
-                                           ?? _controllerChoices.FirstOrDefault();
-            DisplayList.SelectedItem = _displayChoices.FirstOrDefault(d => Equals(d.Key, _displayId))
-                                       ?? _displayChoices.FirstOrDefault();
+            SelectCurrentChoicesCore();
         }
         finally
         {
@@ -225,9 +237,36 @@ public partial class ProfileEditorDialog : Window
         }
     }
 
+    private void SelectCurrentChoicesCore()
+    {
+        ControllerList.SelectedItem = _controllerChoices.FirstOrDefault(c => Equals(c.Key, _controllerSlot))
+                                       ?? _controllerChoices.FirstOrDefault();
+        DisplayList.SelectedItem = _displayChoices.FirstOrDefault(d => Equals(d.Key, _displayId))
+                                   ?? _displayChoices.FirstOrDefault();
+    }
+
     private void OnChoiceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializing) return;
+        if (sender is ListBox list && list.SelectedItem is null)
+        {
+            // Keep a choice selected: clearing the highlight must not silently change the saved value.
+            _initializing = true;
+            try
+            {
+                if (ReferenceEquals(list, ControllerList))
+                    list.SelectedItem = _controllerChoices.FirstOrDefault(c => Equals(c.Key, _controllerSlot))
+                                        ?? _controllerChoices.FirstOrDefault();
+                else if (ReferenceEquals(list, DisplayList))
+                    list.SelectedItem = _displayChoices.FirstOrDefault(d => Equals(d.Key, _displayId))
+                                        ?? _displayChoices.FirstOrDefault();
+            }
+            finally
+            {
+                _initializing = false;
+            }
+            return;
+        }
         if (ReferenceEquals(sender, ControllerList))
             _controllerSlot = (ControllerList.SelectedItem as ProfileChoice)?.Key as int?;
         else if (ReferenceEquals(sender, DisplayList))
@@ -241,8 +280,7 @@ public partial class ProfileEditorDialog : Window
     {
         var enabled = _displayId is not null;
         MoveWindowToggle.IsEnabled = enabled;
-        MoveWindowToggle.Opacity = enabled ? 1.0 : 0.45;
-        MoveWindowRow.Opacity = enabled ? 1.0 : 0.6;
+        MoveWindowRow.Opacity = enabled ? 1.0 : 0.72;
     }
 
     private void OnFieldChanged(object sender, TextChangedEventArgs e)
@@ -254,14 +292,24 @@ public partial class ProfileEditorDialog : Window
 
     private void UpdateValidity()
     {
-        var valid = _name.Trim().Length > 0 && _exeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-        if (SaveButton is not null) SaveButton.IsEnabled = valid && !_saving;
+        var nameOk = _name.Trim().Length > 0;
+        var exeOk = _exeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        if (SaveButton is not null) SaveButton.IsEnabled = nameOk && exeOk && !_saving;
+        if (ValidationHint is null) return;
+        ValidationHint.Text = _saving
+            ? "Saving the profile…"
+            : !nameOk
+                ? "Enter a name for the profile."
+                : !exeOk
+                    ? "Choose the game executable (.exe) with Browse."
+                    : "";
+        ValidationHint.Visibility = ValidationHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetError(string? message)
     {
         ErrorTextBlock.Text = message ?? "";
-        ErrorTextBlock.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        ErrorPanel.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SetExecutable(string exeName, string? exePath, bool fillName)
@@ -334,7 +382,9 @@ public partial class ProfileEditorDialog : Window
         record.Features = flags;
 
         _saving = true;
-        SaveButton.IsEnabled = false;
+        SaveButton.Content = "Saving…";
+        CancelButton.IsEnabled = false;
+        UpdateValidity();
         try
         {
             SavedProfile = await _host.Profiles.SaveAsync(record);
@@ -347,6 +397,8 @@ public partial class ProfileEditorDialog : Window
         finally
         {
             _saving = false;
+            SaveButton.Content = "Save";
+            CancelButton.IsEnabled = true;
             UpdateValidity();
         }
     }

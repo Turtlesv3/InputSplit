@@ -79,6 +79,9 @@ public sealed class ControllerArtwork : FrameworkElement
     private static readonly Brush PsSquare = FrozenBrush(0xE7, 0x8B, 0xD0);
     private static readonly Brush SilverOrb = CreateSilverOrb();
     private static readonly Typeface GlyphFace = new(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    private static readonly Dictionary<(string Text, int Size, int Dip), Geometry> GlyphCache = [];
+    private static readonly Dictionary<string, Geometry> ShapeCache = [];
+    private static readonly Dictionary<(Brush Brush, int Thickness), Pen> PenCache = [];
 
     public ControllerArtwork()
     {
@@ -292,13 +295,15 @@ public sealed class ControllerArtwork : FrameworkElement
         var half = layout.DpadSize / 2;
         var arm = layout.DpadSize * (layout.DpadStyle == DpadStyle.Cross ? 0.17 : 0.19);
         dc.PushTransform(new TranslateTransform(layout.DpadAt.X, layout.DpadAt.Y));
+        var sizeKey = layout.DpadSize.ToString("0.##", Inv);
         if (layout.DpadStyle == DpadStyle.Cross)
         {
             dc.DrawEllipse(well, Pen(edge, 1), new Point(0, 0), half + 6, half + 6);
-            var cross = Geo(
-                $"M{F(-arm)} {F(-half)} H{F(arm)} V{F(-arm)} H{F(half)} V{F(arm)} H{F(arm)} V{F(half)} H{F(-arm)} V{F(arm)} H{F(-half)} V{F(-arm)} H{F(-arm)} Z");
+            var cross = CachedGeo($"cross:{sizeKey}",
+                () => $"M{F(-arm)} {F(-half)} H{F(arm)} V{F(-arm)} H{F(half)} V{F(arm)} H{F(arm)} V{F(half)} H{F(-arm)} V{F(arm)} H{F(-half)} V{F(-arm)} H{F(-arm)} Z");
             dc.DrawGeometry(button, Pen(edge, 1.2), cross);
-            var crossArrow = Geo($"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
+            var crossArrow = CachedGeo($"crossArrow:{sizeKey}",
+                () => $"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
             dc.PushClip(cross);
             for (var i = 0; i < 4; i++)
             {
@@ -318,9 +323,10 @@ public sealed class ControllerArtwork : FrameworkElement
             return;
         }
 
-        var wedge = Geo(
-            $"M{F(-arm - 1)} {F(-half + 4)} Q{F(-arm - 1)} {F(-half)} {F(-arm + 3)} {F(-half)} H{F(arm - 3)} Q{F(arm + 1)} {F(-half)} {F(arm + 1)} {F(-half + 4)} V{F(-arm * 0.95)} L0 {F(-arm * 0.25)} L{F(-arm - 1)} {F(-arm * 0.95)} Z");
-        var arrow = Geo($"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
+        var wedge = CachedGeo($"wedge:{sizeKey}",
+            () => $"M{F(-arm - 1)} {F(-half + 4)} Q{F(-arm - 1)} {F(-half)} {F(-arm + 3)} {F(-half)} H{F(arm - 3)} Q{F(arm + 1)} {F(-half)} {F(arm + 1)} {F(-half + 4)} V{F(-arm * 0.95)} L0 {F(-arm * 0.25)} L{F(-arm - 1)} {F(-arm * 0.95)} Z");
+        var arrow = CachedGeo($"arrow:{sizeKey}",
+            () => $"M0 {F(-half + 5)} l{F(arm * 0.42)} {F(arm * 0.5)} h{F(-arm * 0.84)} Z");
         for (var i = 0; i < 4; i++)
         {
             var isPressed = (buttons & DpadMasks[i]) != 0;
@@ -418,15 +424,32 @@ public sealed class ControllerArtwork : FrameworkElement
 
     private void DrawLetter(DrawingContext dc, string text, Point center, double size, Brush brush)
     {
-        var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var formatted = new FormattedText(
-            text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, GlyphFace, size, brush, pixelsPerDip);
-        var geometry = formatted.BuildGeometry(new Point(0, 0));
+        var geometry = GlyphGeometry(text, size, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (geometry is null) return;
         var bounds = geometry.Bounds;
         if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
         dc.PushTransform(new TranslateTransform(center.X - (bounds.Left + bounds.Width / 2), center.Y - (bounds.Top + bounds.Height / 2)));
         dc.DrawGeometry(brush, null, geometry);
         dc.Pop();
+    }
+
+    private static Geometry? GlyphGeometry(string text, double size, double pixelsPerDip)
+    {
+        var key = (text, (int)Math.Round(size * 100), (int)Math.Round(pixelsPerDip * 100));
+        lock (GlyphCache)
+        {
+            if (GlyphCache.TryGetValue(key, out var cached)) return cached;
+        }
+        var formatted = new FormattedText(
+            text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, GlyphFace, key.Item2 / 100.0, Brushes.White, pixelsPerDip);
+        var geometry = formatted.BuildGeometry(new Point(0, 0));
+        if (geometry.CanFreeze) geometry.Freeze();
+        lock (GlyphCache)
+        {
+            if (GlyphCache.Count > 512) GlyphCache.Clear();
+            GlyphCache[key] = geometry;
+        }
+        return geometry;
     }
 
     private void DrawCenter(DrawingContext dc, Layout layout, Brush button, Brush edge, Brush ink, Brush inkSoft,
@@ -529,14 +552,35 @@ public sealed class ControllerArtwork : FrameworkElement
 
     private static Pen Pen(Brush brush, double thickness)
     {
-        var pen = new Pen(brush, thickness)
+        var key = (brush, (int)Math.Round(thickness * 100));
+        lock (PenCache)
+        {
+            if (PenCache.TryGetValue(key, out var cached)) return cached;
+        }
+        var pen = new Pen(brush, key.Item2 / 100.0)
         {
             LineJoin = PenLineJoin.Round,
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,
         };
         if (pen.CanFreeze) pen.Freeze();
+        lock (PenCache)
+        {
+            if (PenCache.Count > 256) PenCache.Clear();
+            PenCache[key] = pen;
+        }
         return pen;
+    }
+
+    private static Geometry CachedGeo(string key, Func<string> build)
+    {
+        lock (ShapeCache)
+        {
+            if (ShapeCache.TryGetValue(key, out var cached)) return cached;
+        }
+        var geometry = Geo(build());
+        lock (ShapeCache) ShapeCache[key] = geometry;
+        return geometry;
     }
 
     private static Geometry Geo(string data)

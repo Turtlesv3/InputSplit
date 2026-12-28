@@ -406,8 +406,9 @@ public sealed class MainViewModel : ObservableObject
     {
         _toastTimer.Stop();
         IsToastVisible = false;
+        // The label stays on screen so the exit animation does not pop; the action itself is detached
+        // so a click on the fading toast cannot run it. The next ShowToast always rewrites the label.
         _toastAction = null;
-        ToastActionLabel = "";
     }
 
     private void RunToastAction()

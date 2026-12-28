@@ -208,6 +208,15 @@ public sealed class SettingsViewModel : ObservableObject
     }
     public string InstallUpdateLabel => _host.Updates.State.Status == UpdateStatus.Ready ? "Restart and update" : "Download and install";
 
+    public string UpdateStatusTone => _host.Updates.State.Status switch
+    {
+        UpdateStatus.UpToDate => "success",
+        UpdateStatus.Available or UpdateStatus.Downloading or UpdateStatus.Ready => "accent",
+        UpdateStatus.Error => "danger",
+        UpdateStatus.Checking or UpdateStatus.Installing => "info",
+        _ => "neutral",
+    };
+
     public string UpdateStatusText
     {
         get
@@ -236,6 +245,7 @@ public sealed class SettingsViewModel : ObservableObject
         _dispatcher.BeginInvoke(() =>
         {
             OnPropertyChanged(nameof(UpdateStatusText));
+            OnPropertyChanged(nameof(UpdateStatusTone));
             OnPropertyChanged(nameof(CanInstallUpdateNow));
             OnPropertyChanged(nameof(InstallUpdateLabel));
             OnPropertyChanged(nameof(CanInstallUpdate));

@@ -14,13 +14,11 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualRing}" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{DynamicResource Surface3Brush}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.6" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -33,11 +31,13 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style x:Key="TileSubtitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="Margin" Value="0,1,0,0" />
         </Style>
@@ -53,6 +53,7 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="FeatureDetail" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
             <Setter Property="FontSize" Value="11.5" />
@@ -81,7 +82,12 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualRing}" />
             <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
+                </Trigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
@@ -94,8 +100,10 @@
         <StackPanel Style="{StaticResource PageRoot}" MaxWidth="1060" infra:Motion.StaggerChildren="True">
 
             <!-- Save as profile -->
-            <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Margin="0,-4,0,10"
+            <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Margin="0,-4,0,8"
                     Command="{Binding SaveAsProfileCommand}"
+                    ToolTip="Save this setup as a reusable profile"
+                    FocusVisualStyle="{StaticResource FocusVisualRing}"
                     Visibility="{Binding HasTarget, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE8A5;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -109,33 +117,44 @@
                     Visibility="{Binding ShowEndedCallout, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding EndedText}" FontSize="12.5"
-                               Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
+                    <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,9,0"
+                             Fill="{Binding EndedTone, Converter={StaticResource ToneBrush}}" />
+                    <TextBlock Grid.Column="1" Text="{Binding EndedText}" FontSize="12.5"
+                               Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
                             Content="&#xE711;" Command="{Binding DismissCommand}" Margin="10,0,0,0"
+                            ToolTip="Dismiss" FocusVisualStyle="{StaticResource FocusVisualRing}"
                             AutomationProperties.Name="Dismiss" />
                 </Grid>
             </Border>
 
             <Border Style="{StaticResource CalloutBorder}" Margin="0,0,0,10"
                     Background="{DynamicResource DangerSoftBrush}"
+                    BorderBrush="{DynamicResource DangerBorderBrush}"
                     Visibility="{Binding ShowErrorCallout, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
+                    <TextBlock Grid.Column="0" Text="&#xE783;" FontFamily="{DynamicResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                    <StackPanel Grid.Column="1">
                         <TextBlock Text="{Binding ErrorCalloutTitle}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource DangerBrush}" />
+                                   Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Assertive" />
                         <TextBlock Text="{Binding ErrorCalloutText}" Style="{StaticResource MutedText}"
                                    Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                     </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
                             Content="&#xE711;" Command="{Binding DismissCommand}" Margin="10,0,0,0"
+                            VerticalAlignment="Top" ToolTip="Dismiss" FocusVisualStyle="{StaticResource FocusVisualRing}"
                             AutomationProperties.Name="Dismiss" />
                 </Grid>
             </Border>
@@ -154,6 +173,7 @@
                         <Button Style="{StaticResource SeatTabButton}" Margin="4,0,4,4"
                                 Command="{Binding DataContext.SelectSeatCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                 CommandParameter="{Binding Seat}"
+                                ToolTip="{Binding Subtitle}"
                                 AutomationProperties.Name="{Binding Title}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -176,7 +196,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                         <Border Grid.Column="1" CornerRadius="9" Padding="8,2" VerticalAlignment="Center"
                                                 Background="{Binding StatusTone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}">
                                             <StackPanel Orientation="Horizontal">
@@ -219,23 +239,25 @@
                             </Border>
                             <TextBlock Grid.Column="1" Text="{Binding StatusDetail}" Style="{StaticResource CompactMutedText}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="NoWrap"
-                                       TextTrimming="CharacterEllipsis" />
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" />
                         </Grid>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <!-- Stop button -->
                             <Button Command="{Binding ToggleCommand}" Padding="16,8"
+                                    AutomationProperties.Name="{Binding ToggleLabel}"
                                     Visibility="{Binding IsLive, Converter={StaticResource BoolToVisibility}}"
                                     IsEnabled="{Binding CanToggle}"
                                     Background="{DynamicResource DangerSoftBrush}" Foreground="{DynamicResource DangerBrush}"
                                     BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1"
-                                    FontSize="13" FontWeight="SemiBold" Cursor="Hand">
+                                    FontSize="13" FontWeight="SemiBold" Cursor="Hand" FontFamily="{DynamicResource UiFont}"
+                                    FocusVisualStyle="{StaticResource FocusVisualRing}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="11" Padding="{TemplateBinding Padding}"
+                                                CornerRadius="9" Padding="{TemplateBinding Padding}"
                                                 RenderTransformOrigin="0.5,0.5">
                                             <Border.RenderTransform>
                                                 <ScaleTransform x:Name="BdScale" ScaleX="1" ScaleY="1" />
@@ -286,10 +308,13 @@
                             </Button>
                             <!-- Start button -->
                             <Button Command="{Binding ToggleCommand}" ToolTip="{Binding StartHint}"
+                                    AutomationProperties.Name="{Binding ToggleLabel}"
+                                    ToolTipService.ShowOnDisabled="True"
                                     Visibility="{Binding IsLive, Converter={StaticResource InverseBoolToVisibility}}"
-                                    Style="{StaticResource PrimaryButton}" Padding="16,8" FontSize="13">
+                                    Style="{StaticResource PrimaryButton}"
+                                    FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="16,8" FontSize="13">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE768;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding ToggleGlyph}" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock Text="{Binding ToggleLabel}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -297,9 +322,11 @@
                     </Grid>
 
                     <!-- Setup tiles -->
-                    <UniformGrid Columns="3" Margin="0,0,0,0">
+                    <UniformGrid Columns="3">
                         <Button Style="{StaticResource SetupTileButton}" Margin="0,0,10,0"
-                                Command="{Binding ChooseGameCommand}">
+                                Command="{Binding ChooseGameCommand}"
+                                ToolTip="{Binding GameTileHint}" ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="Choose game">
                             <StackPanel>
                                 <TextBlock Text="Game" Style="{StaticResource TileLabel}" />
                                 <Grid Margin="0,7,0,0">
@@ -322,18 +349,20 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0" />
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding GameTileTitle}" Style="{StaticResource TileTitle}" />
-                                        <TextBlock Text="{Binding GameTileSubtitle}" Style="{StaticResource TileSubtitle}" />
+                                        <TextBlock Text="{Binding GameTileTitle}" Style="{StaticResource TileTitle}" ToolTip="{Binding GameTileTitle}" />
+                                        <TextBlock Text="{Binding GameTileSubtitle}" Style="{StaticResource TileSubtitle}" ToolTip="{Binding GameTileSubtitle}" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Text="This window is no longer open" FontSize="12"
-                                           Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0"
+                                           Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
                                            Visibility="{Binding GameTileWarn, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                         </Button>
 
                         <Button Style="{StaticResource SetupTileButton}" Margin="0,0,10,0"
-                                Command="{Binding ChooseControllerCommand}">
+                                Command="{Binding ChooseControllerCommand}"
+                                ToolTip="{Binding ControllerTileHint}" ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="Choose controller">
                             <StackPanel>
                                 <TextBlock Text="Controller" Style="{StaticResource TileLabel}" />
                                 <Grid Margin="0,7,0,0">
@@ -349,14 +378,19 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding ControllerTileTitle}" Style="{StaticResource TileTitle}" />
-                                        <TextBlock Text="{Binding ControllerTileSubtitle}" Style="{StaticResource TileSubtitle}" />
+                                        <TextBlock Text="{Binding ControllerTileTitle}" Style="{StaticResource TileTitle}" ToolTip="{Binding ControllerTileTitle}" />
+                                        <TextBlock Text="{Binding ControllerTileSubtitle}" Style="{StaticResource TileSubtitle}" ToolTip="{Binding ControllerTileSubtitle}" />
                                     </StackPanel>
                                 </Grid>
+                                <TextBlock Text="Controller is not connected" FontSize="12"
+                                           Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                           Visibility="{Binding ControllerTileWarn, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                         </Button>
 
-                        <Button Style="{StaticResource SetupTileButton}" Command="{Binding ChooseDisplayCommand}">
+                        <Button Style="{StaticResource SetupTileButton}" Command="{Binding ChooseDisplayCommand}"
+                                ToolTip="{Binding DisplayTileHint}" ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="Choose screen">
                             <StackPanel>
                                 <TextBlock Text="Screen" Style="{StaticResource TileLabel}" />
                                 <Grid Margin="0,7,0,0">
@@ -372,27 +406,33 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding DisplayTileTitle}" Style="{StaticResource TileTitle}" />
-                                        <TextBlock Text="{Binding DisplayTileSubtitle}" Style="{StaticResource TileSubtitle}" />
+                                        <TextBlock Text="{Binding DisplayTileTitle}" Style="{StaticResource TileTitle}" ToolTip="{Binding DisplayTileTitle}" />
+                                        <TextBlock Text="{Binding DisplayTileSubtitle}" Style="{StaticResource TileSubtitle}" ToolTip="{Binding DisplayTileSubtitle}" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="{Binding DisplayMoveText}" FontSize="12"
-                                           Foreground="{DynamicResource TextFaintBrush}" Margin="0,8,0,0"
+                                <TextBlock Text="{Binding DisplayMoveText}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFaintBrush}" Margin="0,8,0,0" ToolTip="{Binding DisplayMoveText}"
                                            Visibility="{Binding ShowDisplayMove, Converter={StaticResource BoolToVisibility}}" />
-                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0"
-                                            Visibility="{Binding ShowAudioOnDisplay, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="&#xE767;" FontFamily="{DynamicResource IconFont}" FontSize="12"
+                                <Grid Margin="0,5,0,0"
+                                      Visibility="{Binding ShowAudioOnDisplay, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE767;" FontFamily="{DynamicResource IconFont}" FontSize="12"
                                                Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding AudioOnDisplayText}" FontSize="12"
-                                               Foreground="{DynamicResource TextFaintBrush}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding AudioOnDisplayText}" FontSize="12" TextWrapping="NoWrap"
+                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFaintBrush}"
+                                               ToolTip="{Binding AudioOnDisplayText}" />
+                                </Grid>
                             </StackPanel>
                         </Button>
                     </UniformGrid>
 
                     <!-- Compatibility callouts -->
                     <StackPanel>
-                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0" Background="{DynamicResource DangerSoftBrush}"
+                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0"
+                                Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
                                 Visibility="{Binding ShowCannotIsolate, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel>
                                 <TextBlock Text="Cannot be isolated" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
@@ -400,23 +440,27 @@
                                            Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0" Background="{DynamicResource WarningSoftBrush}"
+                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0"
+                                Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
                                 Visibility="{Binding ShowLauncher, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="This is a game launcher, not the game. Start the game from it, then choose the game window."
                                        FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0" Background="{DynamicResource WarningSoftBrush}"
+                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0"
+                                Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
                                 Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="This looks like an online game. InputSplit is made for single-player and offline games: it may not work here, and the game’s rules may forbid it."
                                        FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0" Background="{DynamicResource DangerSoftBrush}"
+                        <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0"
+                                Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBorderBrush}"
                                 Visibility="{Binding ShowRiskOff, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Anti-cheat protection is off. InputSplit will ask you to accept the ban risk before isolating this game."
                                        FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         </Border>
                         <Border Style="{StaticResource CalloutBorder}" Margin="0,12,0,0"
                                 Background="{Binding LastTimeTone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
+                                BorderBrush="{DynamicResource LineStrongBrush}"
                                 Visibility="{Binding ShowLastTime, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding LastTimeText}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         </Border>
@@ -429,7 +473,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="ProtectionsColumn" Width="*" />
                     <ColumnDefinition x:Name="LowerGapColumn" Width="12" />
-                    <ColumnDefinition x:Name="DiagnosticsColumn" Width="300" />
+                    <ColumnDefinition x:Name="DiagnosticsColumn" Width="316" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -486,6 +530,7 @@
                                         <ToggleButton Grid.Column="1" Style="{StaticResource SwitchToggle}"
                                                       IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                                       IsEnabled="{Binding IsEditable}"
+                                                      FocusVisualStyle="{StaticResource FocusVisualRing}"
                                                       AutomationProperties.Name="{Binding Label}" />
                                     </Grid>
                                 </DataTemplate>
@@ -493,18 +538,24 @@
                         </ItemsControl>
 
                         <!-- Controller unread hints -->
-                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource WarningSoftBrush}" Margin="0,6,0,0"
+                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource WarningSoftBrush}"
+                                BorderBrush="{DynamicResource WarningBorderBrush}" Margin="0,6,0,0"
                                 Visibility="{Binding ShowControllerUnread, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel>
                                 <TextBlock Text="The game does not seem to read the controller" FontSize="13" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextBrush}" />
+                                           Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                                 <ItemsControl ItemsSource="{Binding NoReadsTips}" Margin="0,6,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="•" Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5" Margin="0,0,7,0" />
-                                                <TextBlock Text="{Binding}" Style="{StaticResource MutedText}" Width="480" />
-                                            </StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="•" Foreground="{DynamicResource TextMutedBrush}"
+                                                           FontSize="12.5" Margin="0,0,7,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding}" Style="{StaticResource MutedText}" />
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -517,7 +568,8 @@
                             <ItemsControl ItemsSource="{Binding Limitations}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource WarningSoftBrush}" Margin="0,0,0,6">
+                                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource WarningSoftBrush}"
+                                                BorderBrush="{DynamicResource WarningBorderBrush}" Margin="0,0,0,6">
                                             <TextBlock Text="{Binding}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                                         </Border>
                                     </DataTemplate>
@@ -531,7 +583,8 @@
                             <ItemsControl ItemsSource="{Binding Warnings}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource InfoSoftBrush}" Margin="0,0,0,6">
+                                        <Border Style="{StaticResource CalloutBorder}" Background="{DynamicResource InfoSoftBrush}"
+                                                BorderBrush="{DynamicResource InfoBorderBrush}" Margin="0,0,0,6">
                                             <TextBlock Text="{Binding Message}" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                                         </Border>
                                     </DataTemplate>
@@ -545,21 +598,33 @@
                 <Border x:Name="DiagnosticsCard" Grid.Row="0" Grid.Column="2" Style="{StaticResource DashboardCard}" VerticalAlignment="Top">
                     <StackPanel>
                         <Grid>
-                            <TextBlock Text="Live diagnostics" Style="{StaticResource CardTitleText}" VerticalAlignment="Center" />
-                            <Button Style="{StaticResource GhostButton}" Content="Open diagnostics" HorizontalAlignment="Right"
-                                    Padding="9,5" FontSize="12" Command="{Binding OpenDiagnosticsCommand}" />
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Live diagnostics" Style="{StaticResource CardTitleText}"
+                                       VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                            <Button Grid.Column="1" Style="{StaticResource GhostButton}" Content="Open diagnostics"
+                                    Padding="9,5" FontSize="12" Command="{Binding OpenDiagnosticsCommand}"
+                                    ToolTip="Open the diagnostics drawer"
+                                    FocusVisualStyle="{StaticResource FocusVisualRing}" />
                         </Grid>
 
                         <StackPanel Margin="0,10,0,0"
                                     Visibility="{Binding ShowSessionDiagnostics, Converter={StaticResource BoolToVisibility}}">
                             <Border Style="{StaticResource SoftPanel}" Padding="13,11">
                                 <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
                                                  Fill="{Binding ControllerProofTone, Converter={StaticResource ToneBrush}}" />
-                                        <TextBlock Text="{Binding ControllerProofText}" FontSize="12.5" FontWeight="Medium"
-                                                   Foreground="{Binding ControllerProofTone, Converter={StaticResource ToneBrush}}" TextWrapping="Wrap" />
-                                    </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding ControllerProofText}" FontSize="12.5" FontWeight="Medium"
+                                                   Foreground="{Binding ControllerProofTone, Converter={StaticResource ToneBrush}}"
+                                                   TextWrapping="Wrap" LineHeight="17" />
+                                    </Grid>
                                     <TextBlock Text="{Binding ReadsPerSecond}" FontSize="28" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0" />
                                     <Grid Margin="0,4,0,0">
@@ -567,7 +632,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="Controller reads per second" Style="{StaticResource FaintText}" FontSize="12" />
+                                        <TextBlock Grid.Column="0" Text="Controller reads per second" Style="{StaticResource FaintText}"
+                                                   FontSize="12" Margin="0,0,8,0" />
                                         <TextBlock Grid.Column="1" Text="{Binding TotalReadsText}" Style="{StaticResource FaintText}" FontSize="12" />
                                     </Grid>
                                 </StackPanel>
@@ -576,28 +642,32 @@
                             <UniformGrid Columns="2" Margin="0,8,0,0">
                                 <Border Style="{StaticResource CounterTile}" Margin="0,0,4,4">
                                     <StackPanel>
-                                        <TextBlock Text="Keyboard input hidden" Style="{StaticResource FaintText}" FontSize="11.5" />
+                                        <TextBlock Text="Keyboard input hidden" Style="{StaticResource FaintText}" FontSize="11"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="Keyboard input hidden" />
                                         <TextBlock Text="{Binding BlockedKeyboardText}" FontSize="16" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource CounterTile}" Margin="4,0,0,4">
                                     <StackPanel>
-                                        <TextBlock Text="Mouse input hidden" Style="{StaticResource FaintText}" FontSize="11.5" />
+                                        <TextBlock Text="Mouse input hidden" Style="{StaticResource FaintText}" FontSize="11"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="Mouse input hidden" />
                                         <TextBlock Text="{Binding BlockedMouseText}" FontSize="16" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource CounterTile}" Margin="0,4,4,0">
                                     <StackPanel>
-                                        <TextBlock Text="Focus changes hidden" Style="{StaticResource FaintText}" FontSize="11.5" />
+                                        <TextBlock Text="Focus changes hidden" Style="{StaticResource FaintText}" FontSize="11"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="Focus changes hidden" />
                                         <TextBlock Text="{Binding SwallowedFocusText}" FontSize="16" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource CounterTile}" Margin="4,4,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Cursor grabs blocked" Style="{StaticResource FaintText}" FontSize="11.5" />
+                                        <TextBlock Text="Cursor grabs blocked" Style="{StaticResource FaintText}" FontSize="11"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="Cursor grabs blocked" />
                                         <TextBlock Text="{Binding BlockedCursorText}" FontSize="16" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
                                     </StackPanel>
@@ -626,20 +696,23 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <TextBlock Text="Numbers appear while isolation is running."
-                                   Visibility="{Binding ShowSessionDiagnostics, Converter={StaticResource InverseBoolToVisibility}}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource FaintText}">
-                                    <Setter Property="HorizontalAlignment" Value="Center" />
-                                    <Setter Property="Margin" Value="0,16,0,12" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                    Visibility="{Binding ShowSessionDiagnostics, Converter={StaticResource InverseBoolToVisibility}}">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Margin" Value="0,14,0,10" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                             <Setter Property="Margin" Value="0,8,0,2" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </StackPanel.Style>
+                            <TextBlock Text="&#xE946;" FontFamily="{DynamicResource IconFont}" FontSize="13"
+                                       Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                            <TextBlock Text="Numbers appear while isolation is running." Style="{StaticResource FaintText}"
+                                       FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Grid>

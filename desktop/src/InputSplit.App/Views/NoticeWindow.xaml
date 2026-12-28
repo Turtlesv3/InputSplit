@@ -23,13 +23,16 @@
             CornerRadius="9"
             Background="#D108090C"
             BorderThickness="1">
+        <!-- Deliberately theme-independent: the banner sits over game video, so the dark plate stays. -->
         <TextBlock x:Name="NoticeText"
-                   FontFamily="Segoe UI"
+                   FontFamily="{DynamicResource UiFont}"
                    FontSize="15.5"
                    FontWeight="SemiBold"
-                   Foreground="#FFF2F3F5"
+                   Foreground="#FFF3F4F7"
                    TextAlignment="Center"
                    TextWrapping="Wrap"
+                   TextTrimming="CharacterEllipsis"
+                   MaxHeight="41"
                    LineHeight="20.5" />
     </Border>
 </Window>

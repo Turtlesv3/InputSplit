@@ -13,24 +13,31 @@
         Focusable="False"
         IsHitTestVisible="False"
         WindowStartupLocation="Manual"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
         AutomationProperties.Name="FPS and input latency overlay">
     <!-- Mirrors the Electron overlay page (src/main/overlay-window.ts): 340x180, top-left,
-         a rounded translucent panel that grows with its rows and never takes focus or clicks. -->
+         a rounded translucent panel that grows with its rows and never takes focus or clicks.
+         Stays dark in both app themes because it floats over arbitrary game frames. -->
     <Border x:Name="Panel"
             HorizontalAlignment="Left" VerticalAlignment="Top"
             MaxWidth="340"
-            Padding="12,8"
-            CornerRadius="8"
-            Background="#B808090C">
+            Padding="14,10"
+            CornerRadius="10"
+            Background="#CC08090C"
+            BorderBrush="#2EFFFFFF"
+            BorderThickness="1">
         <StackPanel>
             <StackPanel x:Name="RowsHost" />
             <TextBlock x:Name="NoteText"
-                       Margin="0,3,0,0"
+                       Margin="0,4,0,0"
                        FontFamily="Segoe UI"
-                       FontSize="11"
+                       FontSize="11.5"
                        FontWeight="Normal"
-                       Foreground="#FF8D929C"
-                       LineHeight="14.3"
+                       Foreground="#FFA4A9B4"
+                       LineHeight="15"
+                       LineStackingStrategy="BlockLineHeight"
                        TextWrapping="Wrap" />
         </StackPanel>
     </Border>

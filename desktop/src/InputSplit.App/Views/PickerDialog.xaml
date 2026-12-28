@@ -27,97 +27,113 @@
         </Grid.RowDefinitions>
         <views:DialogTitleBar />
         <Grid Grid.Row="1" Margin="24,22,24,20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0">
-            <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" FontSize="21" />
-            <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" FontSize="12.5" Margin="1,4,0,0" />
-        </StackPanel>
+            <StackPanel Grid.Row="0">
+                <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleText}" FontSize="21" TextWrapping="Wrap" />
+                <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" FontSize="12.5" Margin="1,4,0,0" />
+            </StackPanel>
 
-        <Grid Grid.Row="1" Margin="0,16,0,0">
-            <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" TextChanged="OnSearchChanged" />
-            <TextBlock x:Name="SearchPlaceholder" IsHitTestVisible="False"
-                       Margin="13,0,0,0" VerticalAlignment="Center"
-                       Foreground="{DynamicResource TextFaintBrush}" FontSize="13.5" />
-        </Grid>
+            <Grid Grid.Row="1" Margin="0,16,0,0">
+                <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" TextChanged="OnSearchChanged" />
+                <TextBlock x:Name="SearchPlaceholder" IsHitTestVisible="False"
+                           Margin="13,0,0,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFaintBrush}" FontSize="13.5" />
+            </Grid>
 
-        <CheckBox x:Name="ShowAllToggle" Grid.Row="2" Margin="2,12,0,0"
-                  Style="{StaticResource CheckBoxStyle}"
-                  Visibility="Collapsed" Checked="OnShowAllChanged" Unchecked="OnShowAllChanged"
-                  Content="Show every open window, not just likely games" />
+            <CheckBox x:Name="ShowAllToggle" Grid.Row="2" Margin="2,12,0,0"
+                      Style="{StaticResource CheckBoxStyle}"
+                      Visibility="Collapsed" Checked="OnShowAllChanged" Unchecked="OnShowAllChanged"
+                      Content="Show every open window, not just likely games" />
 
-        <ListBox x:Name="List" Grid.Row="3" Style="{StaticResource PickerList}" Margin="0,14,0,0"
-                 SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnItemDoubleClick">
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem" BasedOn="{StaticResource PickerItemStyle}">
-                    <Setter Property="IsEnabled" Value="{Binding Enabled}" />
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource IconFont}" FontSize="15"
-                                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource FaintText}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border CornerRadius="8" Padding="8,3" VerticalAlignment="Center"
-                                    Background="{DynamicResource AccentSoftBrush}"
-                                    Visibility="{Binding Badge, Converter={StaticResource TextToVisibility}}">
-                                <TextBlock Text="{Binding Badge}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
-                            </Border>
-                            <ItemsControl ItemsSource="{Binding Marks}" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border CornerRadius="8" Padding="8,3" Margin="4,0,0,0" BorderThickness="1"
-                                                Background="{Binding Tone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
-                                                BorderBrush="{Binding Tone, Converter={StaticResource ToneBrush}}">
-                                            <TextBlock Text="{Binding Text}" FontSize="11.5" FontWeight="SemiBold"
-                                                       Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Grid>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+            <Grid Grid.Row="3" Margin="0,14,0,0">
+                <ListBox x:Name="List" Style="{StaticResource PickerList}"
+                         SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnItemDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource PickerItemStyle}">
+                            <Setter Property="IsEnabled" Value="{Binding Enabled}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+                                        Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource IconFont}" FontSize="15"
+                                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource FaintText}" FontSize="11.5"
+                                               Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <ItemsControl ItemsSource="{Binding Marks}" Margin="0,6,0,0"
+                                                  Visibility="{Binding HasMarks, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource BadgeBorder}" Margin="0,0,5,2"
+                                                        Background="{Binding Tone, Converter={StaticResource ToneBrush}, ConverterParameter=soft}"
+                                                        BorderBrush="{Binding Tone, Converter={StaticResource ToneBrush}}">
+                                                    <TextBlock Text="{Binding Text}" Style="{StaticResource BadgeText}"
+                                                               Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Border Grid.Column="2" Style="{StaticResource BadgeBorder}" VerticalAlignment="Center" Padding="8,3"
+                                        Background="{DynamicResource AccentSoftBrush}"
+                                        BorderBrush="{DynamicResource AccentBorderBrush}"
+                                        Visibility="{Binding Badge, Converter={StaticResource TextToVisibility}}">
+                                    <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
-        <Grid Grid.Row="4" Margin="0,16,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="EmptyHint" Grid.Column="0" Style="{StaticResource FaintText}" VerticalAlignment="Center"
-                       Text="Nothing matches your search." Visibility="Collapsed" />
-            <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True"
-                    Padding="18,9" Margin="0,0,8,0" />
-            <Button x:Name="SelectButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Select"
-                    IsDefault="False" Padding="20,9" IsEnabled="False" Click="OnSelectClick" />
-        </Grid>
+                <StackPanel x:Name="EmptyPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsHitTestVisible="False" MaxWidth="380">
+                    <Border Width="46" Height="46" CornerRadius="13" Background="{DynamicResource Surface2Brush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                        <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="18"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock x:Name="EmptyHint" Style="{StaticResource MutedText}" TextAlignment="Center"
+                               Margin="0,12,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True"
+                        FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="18,9" Margin="0,0,8,0" />
+                <Button x:Name="SelectButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Select"
+                        IsDefault="False" FocusVisualStyle="{StaticResource FocusVisualRing}"
+                        Padding="20,9" IsEnabled="False" Click="OnSelectClick" AutomationProperties.Name="Select" />
+            </Grid>
         </Grid>
     </Grid>
 </Window>

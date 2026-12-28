@@ -22,6 +22,8 @@ public partial class RiskDialog : Window
         base.OnSourceInitialized(e);
         Services.WindowChrome.Attach(this);
         Motion.AnimateDialogWindow(this);
+        // Start on Cancel so a stray Enter or Space never accepts the risk.
+        CancelButton.Focus();
     }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e) => DialogResult = true;

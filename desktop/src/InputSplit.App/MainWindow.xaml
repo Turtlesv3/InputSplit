@@ -77,7 +77,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface3Brush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -170,7 +170,7 @@
         </Style>
         <Style x:Key="SidebarActionButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="12,8" />
             <Setter Property="Margin" Value="0,0,0,6" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
@@ -180,9 +180,9 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="SidebarActionIcon" TargetType="TextBlock" BasedOn="{StaticResource IconText}">
-            <Setter Property="Width" Value="20" />
+            <Setter Property="Width" Value="22" />
             <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Margin" Value="0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                     <Setter Property="HorizontalAlignment" Value="Center" />
@@ -218,6 +218,15 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                        <Setter Property="Opacity" Value="0.6" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                         <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource LogoBrush}">
                             <TextBlock Text="IS"
                                        FontFamily="{DynamicResource DisplayFont}"
@@ -259,52 +268,59 @@
         </Border>
 
         <!-- Sidebar -->
-        <Border Grid.Row="1" Grid.Column="0"
+        <Border Grid.Row="1" Grid.Column="0" ClipToBounds="True"
                 Background="{DynamicResource BgSubtleBrush}"
                 BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="0,0,1,0">
             <DockPanel>
                 <!-- Bottom block -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="10,8,10,12">
-                    <Button Style="{StaticResource SidebarActionButton}" Command="{Binding OpenDiagnosticsCommand}"
-                            AutomationProperties.Name="Diagnostics" ToolTip="Diagnostics">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE9D9;" Style="{StaticResource SidebarActionIcon}" FontSize="14" />
-                            <TextBlock Text="Diagnostics" Style="{StaticResource NavLabel}" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SidebarActionButton}" Command="{Binding SupportAuthorCommand}"
-                            AutomationProperties.Name="Support the author" ToolTip="Support the author on Donatello">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xEB51;" Style="{StaticResource SidebarActionIcon}" FontSize="14" />
-                            <TextBlock Text="Support the author" Style="{StaticResource NavLabel}" />
-                        </StackPanel>
-                    </Button>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="11,9"
-                            Visibility="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisibility}}">
-                        <StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Border Height="1" Background="{DynamicResource LineBrush}" />
+                    <StackPanel Margin="10,10,10,12">
+                        <Button Style="{StaticResource SidebarActionButton}" Command="{Binding OpenDiagnosticsCommand}"
+                                AutomationProperties.Name="Diagnostics" ToolTip="Diagnostics">
                             <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0"
-                                         Fill="{Binding SidebarStatusTone, Converter={StaticResource ToneBrush}}" />
-                                <TextBlock Text="{Binding SidebarStatusText}"
-                                           FontSize="12" FontWeight="Medium"
-                                           Foreground="{DynamicResource TextBrush}"
-                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="&#xE9D9;" Style="{StaticResource SidebarActionIcon}" FontSize="14" />
+                                <TextBlock Text="Diagnostics" Style="{StaticResource NavLabel}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding VersionText}" Style="{StaticResource FaintText}"
-                                       FontSize="11.5" Margin="14,3,0,0" />
-                            <TextBlock Text="{Binding SidebarEmergencyText}" Style="{StaticResource FaintText}"
-                                       FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Width="38" Height="38" HorizontalAlignment="Center" CornerRadius="11"
-                            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-                            BorderThickness="1" ToolTip="{Binding SidebarStatusText}"
-                            Visibility="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
-                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                 Fill="{Binding SidebarStatusTone, Converter={StaticResource ToneBrush}}" />
-                    </Border>
+                        </Button>
+                        <Button Style="{StaticResource SidebarActionButton}" Command="{Binding SupportAuthorCommand}"
+                                AutomationProperties.Name="Support the author" ToolTip="Support the author on Donatello">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xEB51;" Style="{StaticResource SidebarActionIcon}" FontSize="14" />
+                                <TextBlock Text="Support the author" Style="{StaticResource NavLabel}" />
+                            </StackPanel>
+                        </Button>
+                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="11,9" Margin="0,2,0,0"
+                                Visibility="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisibility}}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse Grid.Column="0" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0"
+                                             Fill="{Binding SidebarStatusTone, Converter={StaticResource ToneBrush}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SidebarStatusText}"
+                                               FontSize="12" FontWeight="Medium"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                                <TextBlock Text="{Binding VersionText}" Style="{StaticResource FaintText}"
+                                           FontSize="11.5" Margin="14,3,0,0" />
+                                <TextBlock Text="{Binding SidebarEmergencyText}" Style="{StaticResource FaintText}"
+                                           FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Width="38" Height="38" HorizontalAlignment="Center" CornerRadius="11" Margin="0,2,0,0"
+                                Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                BorderThickness="1" ToolTip="{Binding SidebarStatusText}"
+                                Visibility="{Binding IsCompactChrome, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+                            <Ellipse Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     Fill="{Binding SidebarStatusTone, Converter={StaticResource ToneBrush}}" />
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Navigation: one selection pill glides between rows as the page changes. -->
@@ -435,7 +451,8 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleText}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="PageSubtitleBlock" Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleText}" Margin="1,4,0,0" />
+                        <TextBlock x:Name="PageSubtitleBlock" Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleText}" Margin="1,4,0,0"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <Button Style="{StaticResource SecondaryButton}"
@@ -452,7 +469,8 @@
                                 <TextBlock Text="{Binding HeaderStatusText}"
                                            FontSize="12"
                                            FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextBrush}" />
+                                           Foreground="{DynamicResource TextBrush}"
+                                           AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -487,7 +505,7 @@
             <Border x:Name="DiagDrawer" HorizontalAlignment="Right" Width="560" MaxWidth="560"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1,0,0,0">
-                <Grid>
+                <Grid KeyboardNavigation.TabNavigation="Cycle">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -498,9 +516,9 @@
                         <Grid>
                             <TextBlock Text="Diagnostics" FontSize="15" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Button Style="{StaticResource IconButton}" Content="&#xE711;" HorizontalAlignment="Right"
+                            <Button x:Name="DiagCloseButton" Style="{StaticResource IconButton}" Content="&#xE711;" HorizontalAlignment="Right"
                                     Command="{Binding CloseDiagnosticsCommand}" AutomationProperties.Name="Close diagnostics"
-                                    ToolTip="Close diagnostics" />
+                                    ToolTip="Close diagnostics (Esc)" />
                         </Grid>
                     </Border>
 
@@ -740,31 +758,28 @@
             </Border>
         </Grid>
 
-            <!-- Toast -->
+            <!-- Toast (visibility and reveal/dismiss are driven by MainWindow code-behind) -->
             <Border x:Name="ToastHost" Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,20,16"
                     MaxWidth="420" Background="{DynamicResource Surface3Brush}"
                     BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1" CornerRadius="10"
-                    Padding="12,8" Panel.ZIndex="50">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsToastVisible}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
+                    Padding="12,8" Panel.ZIndex="50" Visibility="Collapsed">
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0"
                                  Fill="{Binding ToastTone, Converter={StaticResource ToneBrush}}" />
-                        <TextBlock Text="{Binding ToastTitle}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
+                        <TextBlock Grid.Column="1" Text="{Binding ToastTitle}" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11"
                                 Content="&#xE711;" Command="{Binding DismissToastCommand}"
-                                HorizontalAlignment="Right" Margin="14,0,0,0" />
-                    </StackPanel>
+                                Margin="14,0,0,0" AutomationProperties.Name="Dismiss notification" ToolTip="Dismiss" />
+                    </Grid>
                     <TextBlock Text="{Binding ToastBody}" Style="{StaticResource MutedText}" FontSize="11.5" Margin="15,2,0,0"
                                Visibility="{Binding ToastBody, Converter={StaticResource TextToVisibility}}" />
                     <Button Style="{StaticResource LinkButton}" Content="{Binding ToastActionLabel}"

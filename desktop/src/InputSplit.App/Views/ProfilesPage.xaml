@@ -15,6 +15,20 @@
         </Style>
         <Style x:Key="ProfileBadgeText" TargetType="TextBlock" BasedOn="{StaticResource BadgeText}">
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="MaxWidth" Value="190" />
+        </Style>
+        <Style x:Key="CardIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualRing}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Surface3Brush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -23,20 +37,42 @@
 
             <!-- Header actions -->
             <Grid Margin="0,0,0,14">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding CountText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource FaintText}">
+                            <Setter Property="FontSize" Value="12.5" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Margin" Value="2,0,12,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CountText}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Style="{StaticResource GhostButton}" Command="{Binding OpenDiagnosticsCommand}"
-                            ToolTip="Open diagnostics" AutomationProperties.Name="Open diagnostics" Padding="9,7" Margin="0,0,6,0">
+                            ToolTip="Open diagnostics" AutomationProperties.Name="Open diagnostics"
+                            FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="9,7" Margin="0,0,6,0">
                         <TextBlock Text="&#xE9D9;" FontFamily="{DynamicResource IconFont}" FontSize="14" />
                     </Button>
                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding AddFromLibraryCommand}"
-                            Padding="13,8" Margin="0,0,8,0">
+                            FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="13,8" Margin="0,0,8,0"
+                            ToolTip="Add a game from your Steam, Epic Games or GOG library">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE8F1;" FontFamily="{DynamicResource IconFont}" FontSize="13"
                                        VerticalAlignment="Center" Margin="0,0,7,0" />
                             <TextBlock Text="Add from library" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewProfileCommand}" Padding="15,8">
+                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewProfileCommand}"
+                            FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="15,8"
+                            ToolTip="Create a profile by hand">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" FontFamily="{DynamicResource IconFont}" FontSize="12"
                                        VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -52,7 +88,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-                                BorderThickness="1" CornerRadius="13" Padding="17,15" Margin="0,0,0,12">
+                                BorderThickness="1" CornerRadius="13" Padding="17,15" Margin="0,0,0,12"
+                                SnapsToDevicePixels="True">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -74,17 +111,21 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="13,0,10,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                   Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                         <TextBlock Text="{Binding ExeName}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                                                   Foreground="{DynamicResource TextFaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                   Foreground="{DynamicResource TextFaintBrush}" TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding ExeName}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="12"
-                                                Content="&#xE70F;" ToolTip="Edit profile" AutomationProperties.Name="Edit profile"
+                                        <Button Style="{StaticResource CardIconButton}"
+                                                Content="&#xE70F;" ToolTip="Edit profile"
+                                                AutomationProperties.Name="{Binding EditActionName}"
                                                 Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}" />
-                                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="12" Margin="4,0,0,0"
-                                                Content="&#xE74D;" ToolTip="Delete profile" AutomationProperties.Name="Delete profile"
+                                        <Button Style="{StaticResource CardIconButton}" Margin="4,0,0,0"
+                                                Content="&#xE74D;" ToolTip="Delete profile"
+                                                AutomationProperties.Name="{Binding DeleteActionName}"
                                                 Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}" />
                                     </StackPanel>
@@ -92,21 +133,21 @@
 
                                 <!-- Badges -->
                                 <WrapPanel Grid.Row="1" Margin="55,11,0,0">
-                                    <Border Style="{StaticResource ProfileBadge}">
+                                    <Border Style="{StaticResource ProfileBadge}" ToolTip="{Binding ControllerBadge}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE7FC;" FontFamily="{DynamicResource IconFont}" FontSize="11.5"
                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
                                             <TextBlock Text="{Binding ControllerBadge}" Style="{StaticResource ProfileBadgeText}" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Style="{StaticResource ProfileBadge}">
+                                    <Border Style="{StaticResource ProfileBadge}" ToolTip="{Binding DisplayBadge}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE7F8;" FontFamily="{DynamicResource IconFont}" FontSize="11.5"
                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
                                             <TextBlock Text="{Binding DisplayBadge}" Style="{StaticResource ProfileBadgeText}" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Style="{StaticResource ProfileBadge}"
+                                    <Border Style="{StaticResource ProfileBadge}" ToolTip="{Binding PlaytimeBadge}"
                                             Visibility="{Binding HasPlaytime, Converter={StaticResource BoolToVisibility}}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE823;" FontFamily="{DynamicResource IconFont}" FontSize="11.5"
@@ -116,16 +157,17 @@
                                     </Border>
                                     <Border Style="{StaticResource ProfileBadge}" Background="{DynamicResource SuccessSoftBrush}"
                                             BorderBrush="{DynamicResource SuccessBrush}"
+                                            ToolTip="Starts automatically when the game window opens"
                                             Visibility="{Binding AutoStart, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="Automatic" Style="{StaticResource ProfileBadgeText}" Foreground="{DynamicResource SuccessBrush}" />
                                     </Border>
                                     <Border Style="{StaticResource ProfileBadge}" Background="{DynamicResource AccentSoftBrush}"
-                                            BorderBrush="{DynamicResource AccentBrush}">
+                                            BorderBrush="{DynamicResource AccentBrush}" ToolTip="{Binding ProtectionsBadge}">
                                         <TextBlock Text="{Binding ProtectionsBadge}" Style="{StaticResource ProfileBadgeText}"
                                                    Foreground="{DynamicResource AccentBrush}" />
                                     </Border>
                                     <Border Style="{StaticResource ProfileBadge}" Background="{DynamicResource SuccessSoftBrush}"
-                                            BorderBrush="{DynamicResource SuccessBrush}"
+                                            BorderBrush="{DynamicResource SuccessBrush}" ToolTip="The game is open"
                                             Visibility="{Binding GameRunning, Converter={StaticResource BoolToVisibility}}">
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}"
@@ -136,13 +178,15 @@
                                     </Border>
                                 </WrapPanel>
 
-                                <!-- Footer: last used + apply -->
+                                <!-- Footer: last used + apply / play -->
                                 <Grid Grid.Row="2" Margin="55,8,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding LastUsedText}" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="0" Text="{Binding LastUsedText}" Style="{StaticResource FaintText}"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="{Binding LastUsedText}" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                         <Button Style="{StaticResource SecondaryButton}" Padding="12,7" FontSize="12.5" Margin="0,0,8,0"
                                                 Command="{Binding DataContext.ApplyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -150,7 +194,8 @@
                                                 IsEnabled="{Binding CanApply}"
                                                 ToolTip="{Binding ApplyHint}"
                                                 ToolTipService.ShowOnDisabled="True"
-                                                AutomationProperties.Name="Apply profile">
+                                                FocusVisualStyle="{StaticResource FocusVisualRing}"
+                                                AutomationProperties.Name="{Binding ApplyActionName}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE8FB;" FontFamily="{DynamicResource IconFont}" FontSize="11"
                                                            VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -163,7 +208,8 @@
                                                 IsEnabled="{Binding CanPlay}"
                                                 ToolTip="{Binding PlayHint}"
                                                 ToolTipService.ShowOnDisabled="True"
-                                                AutomationProperties.Name="{Binding Name}">
+                                                FocusVisualStyle="{StaticResource FocusVisualRing}"
+                                                AutomationProperties.Name="{Binding PlayActionName}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE768;" FontFamily="{DynamicResource IconFont}" FontSize="11"
                                                            VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -188,16 +234,18 @@
                                    Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="No profiles yet" Style="{StaticResource EmptyTitleText}" Margin="0,14,0,0" TextAlignment="Center" />
-                    <TextBlock Text="Set up a game on the dashboard and save it as a profile."
+                    <TextBlock Text="Set up a game on the dashboard and save it as a profile, or add one from your game library."
                                Style="{StaticResource MutedText}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
-                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding AddFromLibraryCommand}" Padding="14,8" Margin="0,0,8,0">
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding AddFromLibraryCommand}"
+                                FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="14,8" Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8F1;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0" />
                                 <TextBlock Text="Add from library" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewProfileCommand}" Padding="16,8">
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding NewProfileCommand}"
+                                FocusVisualStyle="{StaticResource FocusVisualRing}" Padding="16,8">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE710;" FontFamily="{DynamicResource IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" />
                                 <TextBlock Text="New profile" VerticalAlignment="Center" />

@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using InputSplit.App.Infrastructure;
 using InputSplit.App.ViewModels;
+using InputSplit.App.Views;
 
 namespace InputSplit.App;
 
@@ -17,7 +18,8 @@ public partial class MainWindow : Window
     private const double CompactWidthThreshold = 1000;
     private const double CompactHeightThreshold = 680;
     private const double WideSidebarWidth = 228;
-    private const double RailSidebarWidth = 64;
+    // 66 keeps the icon rail symmetric: 10px inset + 12px presenter margin + 11px half glyph column = 33 = rail centre.
+    private const double RailSidebarWidth = 66;
     private const double NavRowPitch = 38;
 
     private MainViewModel? _vm;
@@ -25,6 +27,8 @@ public partial class MainWindow : Window
     private int _navIndicatorIndex = -1;
     private int _navAnimVersion;
     private int _diagVersion;
+    private int _toastVersion;
+    private IInputElement? _focusBeforeDiag;
 
     public static readonly DependencyProperty IsCompactChromeProperty = DependencyProperty.Register(
         nameof(IsCompactChrome), typeof(bool), typeof(MainWindow),
@@ -53,6 +57,7 @@ public partial class MainWindow : Window
         if (Motion.Enabled && PageHost.Content is not null)
             Motion.Reveal(PageHost, fromX: 0, fromY: 8, fromScale: 1, fade: true, durationMs: 240);
         if (_vm?.IsDiagnosticsOpen == true) SyncDiagnostics(true);
+        if (_vm?.IsToastVisible == true) ShowToast(animate: false);
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCompactState();
@@ -76,7 +81,7 @@ public partial class MainWindow : Window
             var from = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
             var target = compact ? RailSidebarWidth : WideSidebarWidth;
             SidebarColumn.Width = new GridLength(target);
-            if (animate && Math.Abs(from - target) > 0.5)
+            if (animate && Motion.Enabled && Math.Abs(from - target) > 0.5)
             {
                 var animation = new GridLengthAnimation
                 {
@@ -162,13 +167,17 @@ public partial class MainWindow : Window
             UpdateNavIndicator(animate: true);
         }
         if (e.PropertyName == nameof(MainViewModel.PageSubtitle)) UpdateSubtitleVisibility();
-        if (e.PropertyName == nameof(MainViewModel.IsToastVisible) && _vm?.IsToastVisible == true && IsLoaded)
+        if (e.PropertyName == nameof(MainViewModel.IsToastVisible) && IsLoaded)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-            {
-                if (_vm?.IsToastVisible == true)
-                    Motion.Reveal(ToastHost, fromX: 0, fromY: 10, fromScale: 1, fade: true, durationMs: 220);
-            });
+            if (_vm?.IsToastVisible == true) ShowToast(animate: true);
+            else HideToast(animate: true);
+        }
+        else if (e.PropertyName is nameof(MainViewModel.ToastTitle) or nameof(MainViewModel.ToastBody) &&
+                 IsLoaded && _vm?.IsToastVisible == true &&
+                 ToastHost.Visibility == Visibility.Visible && ToastHost.Opacity > 0.99)
+        {
+            // A second message replaced the first while it was still on screen.
+            Motion.Pulse(ToastHost, 0.97, 190);
         }
         if (e.PropertyName is nameof(MainViewModel.HeaderStatusText) or nameof(MainViewModel.HeaderStatusTone)
             && IsLoaded && HeaderStatusPill is not null)
@@ -255,18 +264,81 @@ public partial class MainWindow : Window
         if (open)
         {
             _diagVersion++;
+            if (DiagOverlay.Visibility != Visibility.Visible)
+                _focusBeforeDiag = Keyboard.FocusedElement;
             DiagOverlay.Visibility = Visibility.Visible;
             Motion.Reveal(DiagScrim, fromX: 0, fromY: 0, fromScale: 1, fade: true, durationMs: 200);
             Motion.Reveal(DiagDrawer, fromX: 36, fromY: 0, fromScale: 1, fade: true, durationMs: 240);
+            FocusDiagnosticsDrawer();
             return;
         }
         var version = ++_diagVersion;
-        if (DiagOverlay.Visibility != Visibility.Visible) return;
+        if (DiagOverlay.Visibility != Visibility.Visible)
+        {
+            RestoreFocusAfterDiagnostics();
+            return;
+        }
         Motion.Dismiss(DiagScrim, durationMs: 140, toX: 0, toY: 0, toScale: 1);
         Motion.Dismiss(DiagDrawer, durationMs: 160, toX: 28, toY: 0, toScale: 1, completed: () =>
         {
-            if (version == _diagVersion && _vm?.IsDiagnosticsOpen != true)
-                DiagOverlay.Visibility = Visibility.Collapsed;
+            if (version != _diagVersion || _vm?.IsDiagnosticsOpen == true) return;
+            DiagOverlay.Visibility = Visibility.Collapsed;
+            RestoreFocusAfterDiagnostics();
+        });
+    }
+
+    // The drawer is modal in practice (a scrim blocks the page behind it), so keyboard focus moves into it
+    // on open and returns to whatever had focus before once the exit animation has finished.
+    private void FocusDiagnosticsDrawer()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (_vm?.IsDiagnosticsOpen == true && DiagOverlay.Visibility == Visibility.Visible)
+                DiagCloseButton.Focus();
+        });
+    }
+
+    private void RestoreFocusAfterDiagnostics()
+    {
+        var target = _focusBeforeDiag;
+        _focusBeforeDiag = null;
+        if (target is not DependencyObject node || PresentationSource.FromDependencyObject(node) is null) return;
+        if (target is UIElement element && (!element.IsVisible || !element.IsEnabled)) return;
+        Keyboard.Focus(target);
+    }
+
+    private void ShowToast(bool animate)
+    {
+        var version = ++_toastVersion;
+        ToastHost.IsHitTestVisible = true;
+        ToastHost.Visibility = Visibility.Visible;
+        if (!animate)
+        {
+            Motion.Reset(ToastHost);
+            return;
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (version != _toastVersion || _vm?.IsToastVisible != true) return;
+            Motion.Reveal(ToastHost, fromX: 0, fromY: 10, fromScale: 1, fade: true, durationMs: 220);
+        });
+    }
+
+    private void HideToast(bool animate)
+    {
+        var version = ++_toastVersion;
+        if (ToastHost.Visibility != Visibility.Visible) return;
+        ToastHost.IsHitTestVisible = false;
+        if (!animate || !IsLoaded || !IsVisible)
+        {
+            Motion.Reset(ToastHost);
+            ToastHost.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Motion.Dismiss(ToastHost, durationMs: 150, toX: 0, toY: 8, toScale: 0.98, completed: () =>
+        {
+            if (version == _toastVersion && _vm?.IsToastVisible != true)
+                ToastHost.Visibility = Visibility.Collapsed;
         });
     }
 
@@ -286,15 +358,18 @@ public partial class MainWindow : Window
         // A key-binding row on the Controllers page is waiting for this key: the page owns it.
         if (vm.Controllers.CapturingKey) return;
         // Shortcuts must not fire while typing, auto-repeating, or while a dialog is open.
-        if (e.IsRepeat || IsTextInputFocused() || HasOpenDialog()) return;
-        var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        if (e.IsRepeat) return;
 
+        // Escape closes the diagnostics drawer regardless of which control inside it has focus.
         if (e.Key == Key.Escape && vm.IsDiagnosticsOpen)
         {
             vm.IsDiagnosticsOpen = false;
             e.Handled = true;
             return;
         }
+
+        if (IsTextInputFocused() || HasOpenDialog()) return;
+        var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
 
         // Ctrl+Enter starts or stops isolation from any page.
         if (ctrl && e.Key == Key.Enter)
@@ -350,7 +425,11 @@ public partial class MainWindow : Window
     {
         foreach (Window window in Application.Current.Windows)
         {
-            if (!ReferenceEquals(window, this) && window.IsLoaded && window.IsVisible) return true;
+            if (ReferenceEquals(window, this) || !window.IsLoaded || !window.IsVisible) continue;
+            // Tray toasts, controller notices and the FPS overlay are transient surfaces, not
+            // dialogs: shortcuts must keep working in the main window while any of them is up.
+            if (window is TrayToastWindow or NoticeWindow or OverlayWindow) continue;
+            return true;
         }
         return false;
     }
